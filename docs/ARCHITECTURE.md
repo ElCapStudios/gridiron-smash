@@ -1,10 +1,11 @@
 # How the game works
 
-GitHub Pages sends files to the browser. The browser runs the match. There is no game server or game build step. For release checks, use the [runbook](RUNBOOK.md).
+GitHub Pages uses Jekyll to prepare the site. The browser downloads the files and runs the match. There is no game server or game build step. For release checks, use the [runbook](RUNBOOK.md).
 
 ```mermaid
 flowchart TD
-    M["main: repository root"] -->|GitHub Pages publishes| P["Public site: /gridiron-smash/"]
+    M["main: repository root"] --> B["Pages builds the site with Jekyll"]
+    B -->|Publish files| P["Public site: /gridiron-smash/"]
     P --> H["Browser opens index.html"]
     H -->|1. Load graphics library| T["vendor/three.min.js"]
     H -->|2. Load game| G["game.js"]

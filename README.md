@@ -8,7 +8,7 @@ Select **PLAY**, a sport, and the number of players. Pick a character for each p
 
 | Sport | Goal | Space | E |
 | --- | --- | --- | --- |
-| Football | Carry the ball to the blue end zone. | Spin. After a touchdown, press Space when the kick meter is green. | Throw to a teammate. |
+| Football | Carry the ball to the blue end zone. | Spin. After a touchdown, press Space when the white line reaches the green part of the kick meter. | Throw to a teammate. |
 | Wrestling | Knock out your rival. | Punch. | Slam. |
 | Soccer | Run to the ball and shoot past the goalkeeper. | Shoot. | Big kick. |
 | Basketball | Dunk for two points or make a long shot for three. | Shoot, or dunk from the gold ring. | Big shot. |
@@ -19,11 +19,16 @@ On a touch screen, turn the device sideways. Drag to steer and tap the buttons t
 
 ## Run locally
 
-Use Git, Python 3, and a browser with WebGL support for 3D graphics. There is no game build or package install.
+Use Python 3 and a browser with WebGL support for 3D graphics. There is no game build or package install. If you do not have the files, get a copy with Git:
 
 ```sh
 git clone https://github.com/ElCapStudios/gridiron-smash.git
 cd gridiron-smash
+```
+
+In the folder that contains `index.html`, start the server:
+
+```sh
 python3 -m http.server 8777 --bind 127.0.0.1
 ```
 
@@ -31,7 +36,7 @@ Open <http://127.0.0.1:8777/>. Press Ctrl+C in the terminal to stop the server.
 
 ## Publish and check the live game
 
-[GitHub Pages](https://github.com/ElCapStudios/gridiron-smash/settings/pages) publishes from the root of `main`, not from `docs/`. A merge to `main` starts publication. No file upload is needed.
+[GitHub Pages](https://github.com/ElCapStudios/gridiron-smash/settings/pages) publishes from the root of `main`, not from `docs/`. A merge to `main` starts the Pages site build. GitHub then publishes the files. No manual upload is needed.
 
 On the [live page](https://elcapstudios.github.io/gridiron-smash/), select **PLAY**, **FOOTBALL**, **1 PLAYER**, then a character. Hold the up arrow. The player should move and **TIME** should count down.
 
