@@ -1,108 +1,43 @@
-# GRIDIRON SMASH
+# Gridiron Smash
 
-A 3D sports game for the browser. Made by a 5 year old and his dad.
+[Play Gridiron Smash](https://elcapstudios.github.io/gridiron-smash/). Choose one of four 3D sports. Play alone or share a keyboard or touch screen with a second player.
 
-Play it here: **https://elcapstudios.github.io/gridiron-smash/**
+## How to play
 
-## Four games in one
+Select **PLAY**, a sport, and the number of players. Pick a character for each player. In solo wrestling, first choose **BELT RUN** for five fights in order or **PICK A RIVAL** for one fight.
 
-| Game | What you do |
-| --- | --- |
-| **Football** | Run to the end zone. Score touchdowns. Kick the extra point. |
-| **Wrestling** | WWE style. Punch, slam, and knock the other wrestler down. |
-| **Soccer** | Dribble the ball and shoot past the goalkeeper. |
-| **Basketball** | Run in and slam dunk it, or shoot from far back for 3 points. |
+| Sport | Goal | Space | E |
+| --- | --- | --- | --- |
+| Football | Carry the ball to the blue end zone. | Spin. After a touchdown, press Space when the white line reaches the green part of the kick meter. | Throw to a teammate. |
+| Wrestling | Knock out your rival. | Punch. | Slam. |
+| Soccer | Run to the ball and shoot past the goalkeeper. | Shoot. | Big kick. |
+| Basketball | Dunk for two points or make a long shot for three. | Shoot, or dunk from the gold ring. | Big shot. |
 
-Pick your character before every match. Play alone or with a friend on the same
-keyboard, or on the same phone or tablet.
+Player 1 moves with the arrow keys or W A S D. Player 2 moves with I J K L and uses G and H in place of Space and E. In football, player 2 tackles with G and has no special move. To sprint in football, soccer, or basketball, hold Shift (player 1) or U (player 2).
 
-## Wrestling: the belt run
+On a touch screen, turn the device sideways. Drag to steer and tap the buttons to act. Tap **RUN** to switch sprint on or off. See **HOW TO PLAY** on the title screen. The controls are in [`index.html`](index.html) and [`game.js`](game.js).
 
-Play wrestling on your own and you get two ways to fight.
+## Run locally
 
-**BELT RUN.** Fight all five wrestlers, one after the other. Win a fight and you
-go straight to the next one. The BOSS is last. Beat him and you are the champion.
-The game remembers how far you got.
+Use Python 3 and a browser with WebGL support for 3D graphics. There is no game build or package install. If you do not have the files, get a copy with Git:
 
-**PICK YOUR RIVAL.** Choose any wrestler and fight only that one. A gold tick
-shows who you have already beaten.
-
-| Wrestler | What he is like |
-| --- | --- |
-| **THE ROOKIE** | New guy. Small and quick. Easy. |
-| **EL TIGRE** | Masked flyer. Very fast. |
-| **BIG RIG** | Huge and slow. Big hits. |
-| **THE VIPER** | Sneaky. Hits very fast. |
-| **KING SMASH** | THE BOSS. Gold mask. Massive. Gets up fast, and gets angry when he is hurt. |
-
-## Basketball: dunk it or shoot it
-
-There are two ways to score, and both are easy.
-
-**DUNK.** Run into the gold ring on the floor under the hoop and press SHOOT.
-Your player jumps up and slams the ball through. That is 2 points, every time.
-
-**BIG SHOT.** Stand back behind the white arc and press E. The ball floats up in
-a high arc and drops in. Outside the arc is 3 points.
-
-Press SHOOT anywhere else for a normal shot. The further out you are, the more
-it can wobble, so the BIG SHOT is the one to use from far back.
-
-You get 90 seconds. The game remembers your best score.
-
-There is a new player for this one: **HOOPER**. He is very tall and he jumps the
-highest. You can pick him in any game.
-
-## Controls
-
-### Keyboard
-
-| Key | What it does |
-| --- | --- |
-| Arrow keys or W A S D | Move. Press two at once to run diagonally. |
-| SPACE | Spin (football), punch (wrestling), shoot (soccer and basketball) |
-| E | Throw (football), big slam (wrestling), big kick (soccer), big shot (basketball) |
-| SHIFT | Run fast |
-
-Player 2 uses I J K L to move, G to hit, and H for the special move.
-
-### Phone and tablet
-
-On-screen controls appear on their own when the game sees a touch screen. Turn
-the phone sideways first.
-
-| Control | What it does |
-| --- | --- |
-| Left side of the screen | Hold and drag to steer. It works in every direction, so diagonals are easy. |
-| Big green button | The main move. It is labelled for the game you picked: SPIN, PUNCH, or SHOOT. |
-| Blue button | The special move: THROW, SLAM, BIG KICK, or BIG SHOT. |
-| Grey RUN button | Tap once to run fast. Tap again to stop. |
-
-Two players can share one tablet. Each player gets a thumbstick in their own
-bottom corner and their own buttons next to it.
-
-## Run it on your own computer
-
-The game is plain HTML and JavaScript. There is nothing to build and nothing to
-install. You only need a small web server, because browsers block local files.
-
-```
+```sh
 git clone https://github.com/ElCapStudios/gridiron-smash.git
 cd gridiron-smash
-python -m http.server 8777
 ```
 
-Then open http://localhost:8777 in your browser.
+In the folder that contains `index.html`, start the server:
 
-## What is inside
+```sh
+python3 -m http.server 8777 --bind 127.0.0.1
+```
 
-| File | What it holds |
-| --- | --- |
-| `index.html` | The screens, the menus, and all the styling |
-| `game.js` | Every game: 3D models, physics, controls, and the computer players |
-| `vendor/three.min.js` | three.js r128, the 3D library |
+Open <http://127.0.0.1:8777/>. Press Ctrl+C in the terminal to stop the server.
 
-## Credits
+## Publish and check the live game
 
-3D graphics use [three.js](https://threejs.org/) r128, which is MIT licensed.
-A copy of the library is kept in `vendor/` so the game always works.
+[GitHub Pages](https://github.com/ElCapStudios/gridiron-smash/settings/pages) publishes from the root of `main`, not from `docs/`. A merge to `main` starts the Pages site build. GitHub then publishes the files. No manual upload is needed.
+
+On the [live page](https://elcapstudios.github.io/gridiron-smash/), select **PLAY**, **FOOTBALL**, **1 PLAYER**, then a character. Hold the up arrow. The player should move and **TIME** should count down.
+
+Use the [architecture and decision records](docs/ARCHITECTURE.md) to find the code. Use the [runbook](docs/RUNBOOK.md) to check a release, fix a fault, or undo a change.
