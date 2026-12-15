@@ -4,7 +4,7 @@
 
 1. Open [Actions](https://github.com/ElCapStudios/gridiron-smash/actions). Find **pages build and deployment** for the `main` commit you expect. Check that the run succeeded.
 2. Open the [live game](https://elcapstudios.github.io/gridiron-smash/). Select **PLAY**, **FOOTBALL**, **1 PLAYER**, then a character.
-3. Hold the up arrow. Look for a 3D field, a change in **YARD**, and a falling **TIME** value. Select **MENU**. The title screen should return.
+3. Hold the up arrow. Look for a 3D field, a change in **YARD**, and a falling **TIME** value. Select **MENU**. The match should pause with **RESUME** and **QUIT**. Select **QUIT**. The title screen should return.
 
 With the GitHub CLI, you can read the source setting and recent Pages builds:
 

@@ -16,7 +16,10 @@ function ac() {
   if (actx.state === 'suspended') actx.resume();
   return actx;
 }
+// The SOUND button on the title turns every effect off. The choice is saved.
+var soundOn = readBest('gs_mute') === 0;
 function tone(f0, f1, dur, type, vol) {
+  if (!soundOn) return;
   var a = ac(); if (!a) return;
   var o = a.createOscillator(), g = a.createGain();
   o.type = type || 'square';
@@ -29,6 +32,7 @@ function tone(f0, f1, dur, type, vol) {
   o.start(); o.stop(a.currentTime + dur + 0.02);
 }
 function noiseBurst(dur, vol, f0, f1, q) {
+  if (!soundOn) return;
   var a = ac(); if (!a) return;
   var len = Math.floor(a.sampleRate * dur);
   var buf = a.createBuffer(1, len, a.sampleRate);
@@ -755,6 +759,8 @@ function setTouchLabels() {
     $('ta' + n).textContent = w[0];
     $('ts' + n).textContent = w[1];
     $('ts' + n).style.display = w[1] ? 'flex' : 'none';
+    // RUN does nothing in wrestling, so it is hidden there
+    $('tr' + n).style.display = mode === 'wrestle' ? 'none' : '';
   });
   $('touch').classList.toggle('two', nPlayers === 2);
 }
@@ -763,6 +769,7 @@ function setTouchLabels() {
 var renderer, clock, W = 1, H = 1;
 var current = null;  // active game module
 var turnSideways = false;  // the TURN SIDEWAYS overlay shows, so the match holds
+var paused = false;        // the pause screen shows, so the match holds
 
 function initGL() {
   renderer = new THREE.WebGLRenderer({ antialias: !IS_TOUCH, powerPreference: 'high-performance' });
@@ -790,7 +797,10 @@ function loop() {
   requestAnimationFrame(loop);
   var dt = Math.min(clock.getDelta(), 0.05);
   if (previewOn) updatePreviews(dt);
-  if (current) { if (!turnSideways) current.update(dt); renderer.render(current.scene, current.camera); }
+  if (current) {
+    if (!turnSideways && !paused) { current.update(dt); tickGameTimers(dt); }
+    if (current) renderer.render(current.scene, current.camera);  // a timer can end the match
+  }
   decayEdges(dt);
 }
 
@@ -811,10 +821,28 @@ function bigMsg(text, ms) {
   el._t = setTimeout(function () { el.classList.remove('show'); }, ms || 1300);
 }
 function setTip(t) { $('tip').textContent = t || ''; $('tip').style.display = t ? 'block' : 'none'; }
-// timers owned by the running match, so a disposed game can't write to the HUD later
+// Timers owned by the running match, so a disposed game can't write to the HUD
+// later. They count frames of the match, not the wall clock, so they hold
+// while the match is paused.
 var gameTimers = [];
-function gameTimer(fn, ms) { var id = setTimeout(fn, ms); gameTimers.push(id); return id; }
-function clearGameTimers() { gameTimers.forEach(clearTimeout); gameTimers = []; }
+function gameTimer(fn, ms) { gameTimers.push({ left: ms / 1000, fn: fn, dead: false }); }
+function clearGameTimers() { gameTimers.forEach(function (t) { t.dead = true; }); gameTimers = []; }
+function tickGameTimers(dt) {
+  var due = [];
+  gameTimers = gameTimers.filter(function (t) {
+    t.left -= dt;
+    if (t.left > 0) return true;
+    due.push(t);
+    return false;
+  });
+  due.forEach(function (t) { if (!t.dead) t.fn(); });
+}
+// MENU in a match pauses it. RESUME carries on, QUIT goes to the title.
+function setPaused(on) {
+  paused = !!on;
+  $('s-pause').classList.toggle('hidden', !paused);
+  if (paused) { resetTouch(); clearEdges(); }
+}
 function setKeys(list) {
   $('keys').innerHTML = list.map(function (k) { return '<div class="keycap"><b>' + k[0] + '</b> ' + k[1] + '</div>'; }).join('');
 }
@@ -917,6 +945,51 @@ function readBest(key) {
 function writeBest(key, n) {
   try { localStorage.setItem(key, String(n)); } catch (e) { }
 }
+// The last game, for the one-tap replay on the title. It is saved as one whole
+// number with writeBest(), so a blocked store just means no replay button
+// after a reload. Each pick has 8 slots, so a new character or rival later
+// does not change what an old saved number means.
+var SPORT_LIST = ['football', 'wrestle', 'soccer', 'basket'];
+var SPORT_NAME = { football: 'FOOTBALL', wrestle: 'WRESTLING', soccer: 'SOCCER', basket: 'BASKETBALL' };
+function packLast() {
+  var n = SPORT_LIST.indexOf(mode);
+  n = n * 2 + (nPlayers - 1);
+  n = n * 8 + CHAR_LIST.indexOf(pick1);
+  n = n * 8 + CHAR_LIST.indexOf(pick2);
+  n = n * 2 + (wSub === 'pick' ? 1 : 0);
+  n = n * 8 + RIVAL_LIST.indexOf(rivalKey);
+  return n + 1;           // 0 is kept for "no game yet"
+}
+function unpackLast(n) {
+  if (!(n >= 1 && n <= 4 * 2 * 8 * 8 * 2 * 8)) return null;
+  n -= 1;
+  var rival = n % 8; n = (n - rival) / 8;
+  var sub = n % 2; n = (n - sub) / 2;
+  var c2 = n % 8; n = (n - c2) / 8;
+  var c1 = n % 8; n = (n - c1) / 8;
+  var np = n % 2; n = (n - np) / 2;
+  if (n >= SPORT_LIST.length || c1 >= CHAR_LIST.length || c2 >= CHAR_LIST.length || rival >= RIVAL_LIST.length) return null;
+  return { mode: SPORT_LIST[n], np: np + 1, p1: CHAR_LIST[c1], p2: CHAR_LIST[c2], wSub: sub ? 'pick' : 'belt', rival: RIVAL_LIST[rival] };
+}
+var lastGame = unpackLast(readBest('gs_last'));
+function rememberGame() {
+  var n = packLast();
+  writeBest('gs_last', n);
+  lastGame = unpackLast(n);
+  showReplay();
+}
+function showReplay() {
+  $('b-replay').hidden = !lastGame;
+  if (lastGame) $('b-replay').textContent = 'PLAY ' + SPORT_NAME[lastGame.mode] + ' AGAIN';
+}
+function playLast() {
+  if (!lastGame) return;
+  mode = lastGame.mode; nPlayers = lastGame.np;
+  pick1 = lastGame.p1; pick2 = lastGame.p2;
+  wSub = lastGame.wSub; rivalKey = lastGame.rival;
+  beltIdx = 0; pickingFor = 1;
+  startGame();
+}
 function saveBelt(n) {
   beltBest = Math.max(beltBest, n);
   try { localStorage.setItem('gs_belt', String(beltBest)); } catch (e) { }
@@ -946,7 +1019,7 @@ function pickRival(k) { rivalKey = k; startGame(); }
 function pickChar(k) {
   if (pickingFor === 1) {
     pick1 = k;
-    if (nPlayers === 2) { pickingFor = 2; $('chartitle').textContent = 'PLAYER 2: PICK YOUR GUY'; return; }
+    if (nPlayers === 2) { pickingFor = 2; $('chartitle').textContent = 'PLAYER 2: PICK YOUR PLAYER'; return; }
     if (mode === 'wrestle' && wSub === 'pick') { pickingFor = 1; showRivals(); return; }
   } else { pick2 = k; }
   pickingFor = 1;
@@ -954,6 +1027,8 @@ function pickChar(k) {
 }
 
 function startGame() {
+  setPaused(false);
+  rememberGame();
   show(null);
   clearGameTimers();
   clearEdges();
@@ -969,6 +1044,7 @@ function startGame() {
   ac();
 }
 function toMenu() {
+  setPaused(false);
   clearGameTimers();
   if (current && current.dispose) current.dispose();
   current = null;
@@ -980,6 +1056,7 @@ function toMenu() {
   show('s-title');
 }
 function finish(title, body, again) {
+  setPaused(false);
   clearGameTimers();
   if (current && current.dispose) current.dispose();
   current = null;
@@ -1082,7 +1159,8 @@ function Football(charKey, char2Key, np) {
   var defs = [];
   var NDEF = 5;
   for (var i = 0; i < NDEF; i++) {
-    var dc = CHARS[CHAR_LIST[i % CHAR_LIST.length]];
+    // the tackler player 2 steers looks like the character they picked
+    var dc = CHARS[(np === 2 && i === 0) ? char2Key : CHAR_LIST[i % CHAR_LIST.length]];
     var h = makeHuman(dc, DEF_COLOR);
     h.scale.setScalar(PSCALE);
     scene.add(h);
@@ -1529,7 +1607,7 @@ function Football(charKey, char2Key, np) {
 
   return {
     scene: scene, camera: camera, update: update,
-    dbg: { td: touchdown, kick: startKick, state: S, me: mePos },
+    dbg: { td: touchdown, kick: startKick, state: S, me: mePos, p2: np === 2 ? defs[0] : null },
     dispose: function () {
       $('kick').classList.remove('on');
       setTip('');
@@ -2298,6 +2376,12 @@ function Soccer(charKey, char2Key, np) {
       ball.position.copy(bp);
       ball.rotation.x -= (o.v.z * dt) * 5;
       ball.rotation.z += (o.v.x * dt) * 5;
+      // A kid who runs the ball into the net scores, the same as a shot. It
+      // must be the goal they attack, and between the posts.
+      if (S.phase === 'live' && o.human && Math.abs(bp.x) < GW) {
+        if (o.team === 1 && bp.z < -HL - 0.5) { release(o, 0.45); goal(true); }
+        else if (o.team === 2 && bp.z > HL + 0.5) { release(o, 0.45); goal(false); }
+      }
       return;
     }
 
@@ -2455,9 +2539,11 @@ function Soccer(charKey, char2Key, np) {
     var d1 = live ? axisP1() : { x: 0, z: 0, len: 0 };
     var sp1 = 12.4 * c1.speed * (P1.sprint() ? 1.3 : 1);
     mv(p1, d1, d1.len ? sp1 : 0, dt);
-    // read the buttons first so a press is never thrown away
-    var shoot1 = live && P1.act(), big1 = live && P1.spec();
-    if (S.owner === p1) {
+    // Read a button only when the kid can use it. A tap made just before the
+    // ball arrives stays in the press buffer, and shoots the moment it does.
+    var canKick1 = live && S.owner === p1;
+    var shoot1 = canKick1 && P1.act(), big1 = canKick1 && P1.spec();
+    if (canKick1) {
       if (shoot1) doKick(p1, -1, false);
       else if (big1) doKick(p1, -1, true);
     }
@@ -2466,8 +2552,9 @@ function Soccer(charKey, char2Key, np) {
       var d2 = live ? axisP2() : { x: 0, z: 0, len: 0 };
       var sp2 = 12.4 * c2.speed * (P2.sprint() ? 1.3 : 1);
       mv(p2, d2, d2.len ? sp2 : 0, dt);
-      var shoot2 = live && P2.act(), big2 = live && P2.spec();
-      if (S.owner === p2) {
+      var canKick2 = live && S.owner === p2;
+      var shoot2 = canKick2 && P2.act(), big2 = canKick2 && P2.spec();
+      if (canKick2) {
         if (shoot2) doKick(p2, 1, false);
         else if (big2) doKick(p2, 1, true);
       }
@@ -3070,8 +3157,10 @@ function Basket(charKey, char2Key, np) {
 
     var d1 = live && !p1.dunkT ? axisP1() : { x: 0, z: 0, len: 0 };
     var sp1 = 12.6 * c1.speed * (P1.sprint() ? 1.3 : 1);
-    // read the buttons first so a press is never thrown away
-    var shoot1 = live && P1.act(), big1 = live && P1.spec();
+    // Read a button only when the kid can use it. A tap made just before the
+    // ball arrives stays in the press buffer, and shoots the moment it does.
+    var canShoot1 = live && S.owner === p1 && !p1.dunkT;
+    var shoot1 = canShoot1 && P1.act(), big1 = canShoot1 && P1.spec();
     if (!dunkStep(p1, dt)) mv(p1, d1, d1.len ? sp1 : 0, dt);
     else mv(p1, { x: 0, z: 0, len: 0 }, 0, dt);
     if (S.owner === p1 && !p1.dunkT) {
@@ -3082,7 +3171,8 @@ function Basket(charKey, char2Key, np) {
     if (p2) {
       var d2 = live && !p2.dunkT ? axisP2() : { x: 0, z: 0, len: 0 };
       var sp2 = 12.6 * c2.speed * (P2.sprint() ? 1.3 : 1);
-      var shoot2 = live && P2.act(), big2 = live && P2.spec();
+      var canShoot2 = live && S.owner === p2 && !p2.dunkT;
+      var shoot2 = canShoot2 && P2.act(), big2 = canShoot2 && P2.spec();
       if (!dunkStep(p2, dt)) mv(p2, d2, d2.len ? sp2 : 0, dt);
       else mv(p2, { x: 0, z: 0, len: 0 }, 0, dt);
       if (S.owner === p2 && !p2.dunkT) {
@@ -3139,6 +3229,7 @@ function Basket(charKey, char2Key, np) {
 
   return {
     scene: scene, camera: camera, update: update,
+    raw: { state: S, p1: p1, bots: bots, bp: bp, bv: bv },   // for the browser checks
     dbg: function () {
       var rz = rimZ(p1.attack);
       return {
@@ -3174,6 +3265,36 @@ function numCacheHas(t) { for (var k in numCache) if (numCache[k] === t) return 
 
 // ---------------------------------------------------------------- wire up UI
 function wire() {
+  // SOUND and FULL SCREEN, on the title
+  function showSound() {
+    $('b-sound').textContent = soundOn ? 'SOUND ON' : 'SOUND OFF';
+    $('b-sound').setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+  }
+  showSound();
+  $('b-sound').onclick = function () {
+    soundOn = !soundOn;
+    writeBest('gs_mute', soundOn ? 0 : 1);
+    showSound();
+    if (soundOn) SFX.catchit();
+  };
+  var fsRoot = document.documentElement;
+  var fsRequest = fsRoot.requestFullscreen || fsRoot.webkitRequestFullscreen;
+  var fsExit = document.exitFullscreen || document.webkitExitFullscreen;
+  function fsActive() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function showFull() { $('b-full').textContent = fsActive() ? 'EXIT FULL SCREEN' : 'FULL SCREEN'; }
+  if (!fsRequest) $('b-full').style.display = 'none';   // this browser cannot do it
+  showFull();
+  $('b-full').onclick = function () {
+    try {
+      var r = fsActive() ? (fsExit && fsExit.call(document)) : fsRequest.call(fsRoot);
+      if (r && r.catch) r.catch(function () { /* refused: stay as we are */ });
+    } catch (e) { /* ignore */ }
+  };
+  document.addEventListener('fullscreenchange', showFull);
+  document.addEventListener('webkitfullscreenchange', showFull);
+
+  showReplay();
+  $('b-replay').onclick = playLast;
   $('b-play').onclick = function () { ac(); show('s-mode'); };
   $('b-how').onclick = function () { show('s-how'); };
   $('b-how-back').onclick = function () { show('s-title'); };
@@ -3184,11 +3305,11 @@ function wire() {
   $('b-basket').onclick = function () { mode = 'basket'; $('p2note').textContent = '2 players: Blue shoots at one hoop, Red at the other. Most points wins!'; show('s-players'); };
   $('b-1p').onclick = function () {
     nPlayers = 1; pickingFor = 1;
-    $('chartitle').textContent = 'PICK YOUR GUY';
+    $('chartitle').textContent = 'PICK YOUR PLAYER';
     if (mode === 'wrestle') { showWMode(); return; }
     show('s-char');
   };
-  $('b-2p').onclick = function () { nPlayers = 2; pickingFor = 1; $('chartitle').textContent = 'PLAYER 1: PICK YOUR GUY'; show('s-char'); };
+  $('b-2p').onclick = function () { nPlayers = 2; pickingFor = 1; $('chartitle').textContent = 'PLAYER 1: PICK YOUR PLAYER'; show('s-char'); };
   $('b-players-back').onclick = function () { show('s-mode'); };
   $('b-belt').onclick = function () { wSub = 'belt'; beltIdx = 0; show('s-char'); };
   $('b-pickrival').onclick = function () { wSub = 'pick'; show('s-char'); };
@@ -3202,13 +3323,17 @@ function wire() {
   $('b-again').onclick = function () {
     if (onAgain && onAgain.fn) { var f = onAgain.fn; onAgain = null; f(); return; }
     pickingFor = 1;
-    $('chartitle').textContent = nPlayers === 2 ? 'PLAYER 1: PICK YOUR GUY' : 'PICK YOUR GUY';
+    $('chartitle').textContent = nPlayers === 2 ? 'PLAYER 1: PICK YOUR PLAYER' : 'PICK YOUR PLAYER';
     if (mode === 'wrestle' && nPlayers === 1) { showWMode(); return; }
     show('s-char');
   };
   $('b-menu').onclick = function () { toMenu(); };
-  $('pause').onclick = function () { toMenu(); };
-  window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && current) toMenu(); });
+  $('pause').onclick = function () { if (current) setPaused(true); };
+  $('b-resume').onclick = function () { setPaused(false); };
+  $('b-quit').onclick = function () { toMenu(); };
+  window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && current) setPaused(!paused); });
+  // switching to another tab or app pauses the match
+  document.addEventListener('visibilitychange', function () { if (document.hidden && current) setPaused(true); });
 }
 
 // ---------------------------------------------------------------- boot
