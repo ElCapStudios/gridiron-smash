@@ -35,6 +35,15 @@ class GameGuards(unittest.TestCase):
         self.assertIsNotNone(heading)
         self.assertNotIn("PHONE", heading.group(1))
 
+    def test_character_screen_says_player_not_guy(self):
+        self.assertEqual(GAME.count("PICK YOUR GUY"), 0)
+        self.assertEqual(PAGE.count("PICK YOUR GUY"), 0)
+        title = re.search(r'<h2 id="chartitle">(.*?)</h2>', PAGE)
+        self.assertIsNotNone(title)
+        self.assertEqual(title.group(1), "PICK YOUR PLAYER")
+        # Four lines in game.js set the heading, and one of them names two texts.
+        self.assertEqual(GAME.count("PICK YOUR PLAYER"), 5)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1019,7 +1019,7 @@ function pickRival(k) { rivalKey = k; startGame(); }
 function pickChar(k) {
   if (pickingFor === 1) {
     pick1 = k;
-    if (nPlayers === 2) { pickingFor = 2; $('chartitle').textContent = 'PLAYER 2: PICK YOUR GUY'; return; }
+    if (nPlayers === 2) { pickingFor = 2; $('chartitle').textContent = 'PLAYER 2: PICK YOUR PLAYER'; return; }
     if (mode === 'wrestle' && wSub === 'pick') { pickingFor = 1; showRivals(); return; }
   } else { pick2 = k; }
   pickingFor = 1;
@@ -3305,11 +3305,11 @@ function wire() {
   $('b-basket').onclick = function () { mode = 'basket'; $('p2note').textContent = '2 players: Blue shoots at one hoop, Red at the other. Most points wins!'; show('s-players'); };
   $('b-1p').onclick = function () {
     nPlayers = 1; pickingFor = 1;
-    $('chartitle').textContent = 'PICK YOUR GUY';
+    $('chartitle').textContent = 'PICK YOUR PLAYER';
     if (mode === 'wrestle') { showWMode(); return; }
     show('s-char');
   };
-  $('b-2p').onclick = function () { nPlayers = 2; pickingFor = 1; $('chartitle').textContent = 'PLAYER 1: PICK YOUR GUY'; show('s-char'); };
+  $('b-2p').onclick = function () { nPlayers = 2; pickingFor = 1; $('chartitle').textContent = 'PLAYER 1: PICK YOUR PLAYER'; show('s-char'); };
   $('b-players-back').onclick = function () { show('s-mode'); };
   $('b-belt').onclick = function () { wSub = 'belt'; beltIdx = 0; show('s-char'); };
   $('b-pickrival').onclick = function () { wSub = 'pick'; show('s-char'); };
@@ -3323,7 +3323,7 @@ function wire() {
   $('b-again').onclick = function () {
     if (onAgain && onAgain.fn) { var f = onAgain.fn; onAgain = null; f(); return; }
     pickingFor = 1;
-    $('chartitle').textContent = nPlayers === 2 ? 'PLAYER 1: PICK YOUR GUY' : 'PICK YOUR GUY';
+    $('chartitle').textContent = nPlayers === 2 ? 'PLAYER 1: PICK YOUR PLAYER' : 'PICK YOUR PLAYER';
     if (mode === 'wrestle' && nPlayers === 1) { showWMode(); return; }
     show('s-char');
   };
