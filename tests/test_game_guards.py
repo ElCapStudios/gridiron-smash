@@ -1,7 +1,7 @@
-"""Fast text guards for game fixes that the browser checks prove.
+"""Fast text guards that keep known game fixes in place.
 
-tests/browser/match-checks.cjs plays the game to prove each fix. These guards
-run offline with the standard unittest command and keep the fixes in place.
+tests/browser/match-checks.cjs plays the game to prove the fixes that change
+behaviour. These guards run offline with the standard unittest command.
 """
 import re
 import unittest
@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = (ROOT / "game.js").read_text(encoding="utf-8")
+PAGE = (ROOT / "index.html").read_text(encoding="utf-8")
 
 
 class GameGuards(unittest.TestCase):
@@ -28,6 +29,11 @@ class GameGuards(unittest.TestCase):
         lines = [line.strip() for line in GAME.splitlines() if "COULD NOT LOAD 3D" in line]
         self.assertEqual(len(lines), 1)
         self.assertIn("Check vendor/three.min.js", lines[0])
+
+    def test_rotate_overlay_fits_a_tablet(self):
+        heading = re.search(r'<div id="rotate">.*?<h2>(.*?)</h2>', PAGE, re.S)
+        self.assertIsNotNone(heading)
+        self.assertNotIn("PHONE", heading.group(1))
 
 
 if __name__ == "__main__":
