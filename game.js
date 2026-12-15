@@ -762,6 +762,7 @@ function setTouchLabels() {
 // ---------------------------------------------------------------- renderer / loop
 var renderer, clock, W = 1, H = 1;
 var current = null;  // active game module
+var turnSideways = false;  // the TURN SIDEWAYS overlay shows, so the match holds
 
 function initGL() {
   renderer = new THREE.WebGLRenderer({ antialias: !IS_TOUCH, powerPreference: 'high-performance' });
@@ -780,6 +781,7 @@ function initGL() {
 function resize() {
   W = Math.max(1, window.innerWidth); H = Math.max(1, window.innerHeight);
   document.body.classList.toggle('portrait', H > W);
+  turnSideways = IS_TOUCH && H > W;  // same rule as body.touch.portrait #rotate
   renderer.setSize(W, H);
   if (current && current.camera) { current.camera.aspect = W / H; current.camera.updateProjectionMatrix(); }
   if (previewCam) { previewCam.aspect = 1; previewCam.updateProjectionMatrix(); }
@@ -788,7 +790,7 @@ function loop() {
   requestAnimationFrame(loop);
   var dt = Math.min(clock.getDelta(), 0.05);
   if (previewOn) updatePreviews(dt);
-  if (current) { current.update(dt); renderer.render(current.scene, current.camera); }
+  if (current) { if (!turnSideways) current.update(dt); renderer.render(current.scene, current.camera); }
   decayEdges(dt);
 }
 
@@ -905,6 +907,15 @@ var onAgain = null;        // what the big button on the result screen does
 function loadBelt() {
   try { return clamp(parseInt(localStorage.getItem('gs_belt') || '0', 10) || 0, 0, RIVAL_LIST.length); }
   catch (e) { return 0; }
+}
+// Best scores. Some browsers block site storage, and then any use of
+// localStorage throws, so a blocked read gives 0 and a blocked write is skipped.
+function readBest(key) {
+  try { return parseInt(localStorage.getItem(key) || '0', 10) || 0; }
+  catch (e) { return 0; }
+}
+function writeBest(key, n) {
+  try { localStorage.setItem(key, String(n)); } catch (e) { }
 }
 function saveBelt(n) {
   beltBest = Math.max(beltBest, n);
@@ -1096,7 +1107,7 @@ function Football(charKey, char2Key, np) {
     score: 0,
     tds: 0,
     tackles: 0,
-    best: parseInt(localStorage.getItem('gs_best') || '0', 10),
+    best: readBest('gs_best'),
     startZ: 40,
     carrier: 'me',       // 'me' | 'mate'
     inv: 0,
@@ -1155,6 +1166,7 @@ function Football(charKey, char2Key, np) {
   var BAR_Y = 6;                       // crossbar height
   var UPRIGHT_X = 3.7;                 // half gap between uprights
   function startKick() {
+    clearEdges();  // a tap from the touchdown party must not kick at once
     S.phase = 'kick'; S.t = 0;
     S.kickJudged = false; S.kickGood = false; S.kickAnim = 0;
     $('kick').classList.add('on');
@@ -1239,7 +1251,7 @@ function Football(charKey, char2Key, np) {
         S.score += 1; SFX.score(); SFX.cheer();
         bigMsg('IT IS GOOD!', 1600);
         confetti.burst(0, BAR_Y + 2, GOAL_Z + 2);
-        if (S.score > S.best) { S.best = S.score; localStorage.setItem('gs_best', String(S.best)); }
+        if (S.score > S.best) { S.best = S.score; writeBest('gs_best', S.best); }
       } else {
         SFX.boo();
         bigMsg(Math.abs(b.position.x) >= UPRIGHT_X ? 'WIDE! NO GOOD!' : 'TOO LOW! NO GOOD!', 1600);
@@ -1271,7 +1283,7 @@ function Football(charKey, char2Key, np) {
     confetti.burst(p.x, 2, p.z);
     bigMsg('TOUCHDOWN!', 2000);
     setTip('');
-    if (S.score > S.best) { S.best = S.score; localStorage.setItem('gs_best', String(S.best)); }
+    if (S.score > S.best) { S.best = S.score; writeBest('gs_best', S.best); }
   }
 
   function tackled(byP2) {
@@ -1486,7 +1498,7 @@ function Football(charKey, char2Key, np) {
   function gameOver() {
     S.phase = 'over';
     SFX.whistle();
-    if (S.score > S.best) { S.best = S.score; localStorage.setItem('gs_best', String(S.best)); }
+    if (S.score > S.best) { S.best = S.score; writeBest('gs_best', S.best); }
     var msg = 'You scored <b>' + S.score + '</b> points and got <b>' + S.tds + '</b> touchdown' + (S.tds === 1 ? '' : 's') + '.';
     if (np === 2) msg += '<br>Player 2 made <b>' + S.tackles + '</b> tackles.';
     msg += '<br><br>Best ever: <b>' + S.best + '</b>';
@@ -2163,7 +2175,7 @@ function Soccer(charKey, char2Key, np) {
   var S = {
     phase: 'ready', t: 0, clock: 90,
     g1: 0, g2: 0, shake: 0,
-    best: parseInt(localStorage.getItem('gs_soccer_best') || '0', 10),
+    best: readBest('gs_soccer_best'),
     owner: null, loose: 0
   };
 
@@ -2204,7 +2216,7 @@ function Soccer(charKey, char2Key, np) {
     S.shake = 0.5;
     confetti.burst(bp.x, 3, bp.z);
     bigMsg('G O A L !', 2000);
-    if (np === 1 && S.g1 > S.best) { S.best = S.g1; localStorage.setItem('gs_soccer_best', String(S.best)); }
+    if (np === 1 && S.g1 > S.best) { S.best = S.g1; writeBest('gs_soccer_best', S.best); }
     hud();
   }
 
@@ -2707,7 +2719,7 @@ function Basket(charKey, char2Key, np) {
   var S = {
     phase: 'ready', t: 0, clock: 90,
     s1: 0, s2: 0, shake: 0,
-    best: parseInt(localStorage.getItem('gs_basket_best') || '0', 10),
+    best: readBest('gs_basket_best'),
     owner: null, loose: 0, stealCd: 0,
     shotBy: null, shotPts: 0, shotTo: -1, dribT: 0
   };
@@ -2750,7 +2762,7 @@ function Basket(charKey, char2Key, np) {
     S.shake = 0.4;
     confetti.burst(bp.x, RIMH, bp.z);
     bigMsg(dunk ? 'SLAM DUNK!' : (pts === 3 ? 'THREE POINTS!' : 'TWO POINTS!'), 1800);
-    if (np === 1 && S.s1 > S.best) { S.best = S.s1; localStorage.setItem('gs_basket_best', String(S.best)); }
+    if (np === 1 && S.s1 > S.best) { S.best = S.s1; writeBest('gs_basket_best', S.best); }
     S.shotBy = null;
     hud();
   }
@@ -3202,11 +3214,16 @@ function wire() {
 // ---------------------------------------------------------------- boot
 function boot() {
   if (typeof THREE === 'undefined') {
-    document.getElementById('loading').textContent = 'COULD NOT LOAD 3D. Check three.min.js is next to index.html';
+    document.getElementById('loading').textContent = 'COULD NOT LOAD 3D. Check vendor/three.min.js';
     return;
   }
-  initGL();
-  buildPreviews();
+  try { initGL(); buildPreviews(); }
+  catch (e) {
+    // WebGL is off or not supported: say so in place of LOADING... for ever.
+    $('loading').textContent = '3D DID NOT START ON THIS DEVICE. ASK A GROWN-UP.';
+    console.error(e);
+    return;
+  }
   wire();
   initTouch();
   show('s-title');

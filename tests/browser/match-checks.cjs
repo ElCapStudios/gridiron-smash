@@ -1,0 +1,187 @@
+'use strict';
+
+// Browser checks that start real matches in headless Chromium.
+// Playwright is not part of the game. Install it outside this folder and
+// point PLAYWRIGHT_MODULE at it, for example:
+//   PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node tests/browser/match-checks.cjs
+// Give check names to run only some of them, for example: ... match-checks.cjs storage
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+const GAME_URL = pathToFileURL(path.resolve(__dirname, '../../index.html')).href;
+const GL_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const LANDSCAPE = { width: 1024, height: 768 };
+const PORTRAIT = { width: 768, height: 1024 };
+const BLOCK_STORAGE = "Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function open(browser, opts = {}) {
+  const touch = opts.touch !== false;
+  const context = await browser.newContext({ viewport: opts.viewport || LANDSCAPE, hasTouch: touch, isMobile: touch });
+  if (opts.init) await context.addInitScript(opts.init);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e.message || e)));
+  await page.goto(GAME_URL);
+  return { context, page, errors };
+}
+
+async function waitForTitle(page) {
+  await page.waitForFunction(() => document.getElementById('loading').classList.contains('hidden'));
+}
+
+// PLAY, sport, 1 PLAYER, first character. Returns when the match object exists.
+async function startMatch(page, sport) {
+  await waitForTitle(page);
+  await page.locator('#b-play').click();
+  await page.locator('#b-' + sport).click();
+  await page.locator('#b-1p').click();
+  if (sport === 'wrestle') await page.locator('#b-pickrival').click();
+  await page.locator('[id="card-c:football"]').click();
+  if (sport === 'wrestle') await page.locator('[id="card-r:rookie"]').click();
+}
+
+async function footballLive(page) {
+  await startMatch(page, 'football');
+  await page.waitForFunction(() => window.__g && window.__g.dbg && window.__g.dbg.state.phase === 'live', null, { timeout: 20000 });
+}
+
+const CHECKS = {
+  // C2: with site storage blocked, every sport must still start, and a new best must not throw.
+  async storage(launch) {
+    const browser = await launch();
+    for (const sport of ['football', 'soccer', 'basket', 'wrestle']) {
+      const { context, page, errors } = await open(browser, { init: BLOCK_STORAGE });
+      await startMatch(page, sport);
+      await sleep(1500);
+      assert.deepEqual(errors, [], sport + ': no page error with storage blocked');
+      assert.ok(await page.evaluate(() => !!(window.__g && window.__g.scene)), sport + ': match starts with storage blocked');
+      // Wrestling has health bars in place of the scorebar.
+      if (sport !== 'wrestle') assert.match(await page.evaluate(() => document.getElementById('scorebar').textContent), /BEST/, sport + ': scorebar shows BEST with storage blocked');
+      if (sport === 'football') {
+        await page.evaluate(() => window.__g.dbg.td());
+        await sleep(300);
+        assert.deepEqual(errors, [], 'football: a new best score does not throw with storage blocked');
+      }
+      await context.close();
+    }
+    // Control: with storage on, the best score is still read and saved.
+    const { context, page, errors } = await open(browser, { init: "localStorage.setItem('gs_best', '9');" });
+    await footballLive(page);
+    assert.equal(await page.evaluate(() => window.__g.dbg.state.best), 9, 'best score is read');
+    await page.evaluate(() => { window.__g.dbg.td(); window.__g.dbg.td(); });
+    assert.equal(await page.evaluate(() => localStorage.getItem('gs_best')), '12', 'new best score is saved');
+    assert.deepEqual(errors, [], 'no page error with storage on');
+    await context.close();
+  },
+
+  // C3: a SPIN tap at the end of the touchdown party must not use up the field goal kick.
+  async kick(launch) {
+    const browser = await launch();
+    const { context, page, errors } = await open(browser);
+    await footballLive(page);
+    // A real tap on SPIN, and in the same task the party clock jumps to its end.
+    // So the tap is still in the 0.24 s press buffer when the kick starts.
+    await page.evaluate(() => {
+      window.addEventListener('pointerdown', (e) => {
+        const S = window.__g.dbg.state;
+        if (e.target.id === 'ta1' && S.phase === 'td') S.t = 2.2;
+      }, true);
+      window.__g.dbg.td();
+    });
+    const box = await page.locator('#ta1').boundingBox();
+    const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    await page.waitForFunction(() => window.__g.dbg.state.phase !== 'td', null, { timeout: 5000, polling: 'raf' });
+    await sleep(800);
+    const s = await page.evaluate(() => ({ phase: window.__g.dbg.state.phase, kickAnim: window.__g.dbg.state.kickAnim }));
+    assert.equal(s.phase, 'kick', 'the party tap does not kick the ball');
+    assert.equal(s.kickAnim, 0, 'the kick still waits for a tap');
+    // A new tap still kicks.
+    await tap();
+    await page.waitForFunction(() => window.__g.dbg.state.kickAnim > 0 || window.__g.dbg.state.phase === 'kickfly', null, { timeout: 5000, polling: 'raf' });
+    assert.deepEqual(errors, [], 'no page error');
+    await context.close();
+  },
+
+  // L2: the match must hold while the TURN SIDEWAYS overlay shows, and run again after.
+  async portrait(launch) {
+    const browser = await launch();
+    const overlay = (page) => page.evaluate(() => getComputedStyle(document.getElementById('rotate')).display);
+    // Count the match updates that the game loop makes.
+    const countUpdates = (page) => page.evaluate(() => {
+      if (!window.__g.__counted) {
+        const update = window.__g.update;
+        window.__g.update = function (dt) { window.__updates++; return update.call(this, dt); };
+        window.__g.__counted = true;
+      }
+      window.__updates = 0;
+    });
+    const updates = (page) => page.evaluate(() => window.__updates);
+    const clock = (page) => page.evaluate(() => window.__g.dbg.state.clock);
+
+    const { context, page, errors } = await open(browser);
+    await footballLive(page);
+    await page.setViewportSize(PORTRAIT);
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('rotate')).display !== 'none');
+    await countUpdates(page);
+    const c1 = await clock(page);
+    await sleep(1500);
+    assert.equal(await updates(page), 0, 'no match update behind the overlay');
+    assert.equal(await clock(page), c1, 'the clock holds behind the overlay');
+    await page.setViewportSize(LANDSCAPE);
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('rotate')).display === 'none');
+    await countUpdates(page);
+    await sleep(1000);
+    assert.ok(await updates(page) > 0, 'the match runs again in landscape');
+    assert.deepEqual(errors, [], 'no page error');
+    await context.close();
+
+    // Control: a tall window with no touch shows no overlay, so the match keeps running.
+    const desk = await open(browser, { touch: false, viewport: PORTRAIT });
+    await footballLive(desk.page);
+    assert.equal(await overlay(desk.page), 'none', 'no overlay without touch');
+    await countUpdates(desk.page);
+    await sleep(1000);
+    assert.ok(await updates(desk.page) > 0, 'the match runs in a tall window with no touch');
+    assert.deepEqual(desk.errors, [], 'no page error');
+    await desk.context.close();
+  },
+
+  // P7: with WebGL off, the page must say so in place of LOADING... for ever.
+  async nowebgl(launch) {
+    const browser = await launch(['--disable-webgl', '--disable-3d-apis']);
+    const { context, page, errors } = await open(browser);
+    await page.waitForFunction(() => document.getElementById('loading').textContent !== 'LOADING...', null, { timeout: 10000 }).catch(() => {});
+    assert.equal(await page.locator('#loading').textContent(), '3D DID NOT START ON THIS DEVICE. ASK A GROWN-UP.', 'a plain message shows');
+    assert.deepEqual(errors, [], 'no page error');
+    await context.close();
+  },
+};
+
+async function main() {
+  const names = process.argv.slice(2);
+  const run = names.length ? names : Object.keys(CHECKS);
+  let failed = 0;
+  for (const name of run) {
+    if (!CHECKS[name]) throw new Error('unknown check ' + name);
+    const browsers = [];
+    const launch = async (args = GL_ARGS) => { const b = await chromium.launch({ args }); browsers.push(b); return b; };
+    try {
+      await CHECKS[name](launch);
+      console.log('PASS ' + name);
+    } catch (e) {
+      failed++;
+      console.log('FAIL ' + name + ': ' + (e && e.message ? e.message.split('\n').slice(0, 6).join('\n') : e));
+    } finally {
+      for (const b of browsers) await b.close();
+    }
+  }
+  console.log(failed ? failed + ' failed' : 'all ' + run.length + ' passed');
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
