@@ -2487,9 +2487,11 @@ function Soccer(charKey, char2Key, np) {
     var d1 = live ? axisP1() : { x: 0, z: 0, len: 0 };
     var sp1 = 12.4 * c1.speed * (P1.sprint() ? 1.3 : 1);
     mv(p1, d1, d1.len ? sp1 : 0, dt);
-    // read the buttons first so a press is never thrown away
-    var shoot1 = live && P1.act(), big1 = live && P1.spec();
-    if (S.owner === p1) {
+    // Read a button only when the kid can use it. A tap made just before the
+    // ball arrives stays in the press buffer, and shoots the moment it does.
+    var canKick1 = live && S.owner === p1;
+    var shoot1 = canKick1 && P1.act(), big1 = canKick1 && P1.spec();
+    if (canKick1) {
       if (shoot1) doKick(p1, -1, false);
       else if (big1) doKick(p1, -1, true);
     }
@@ -2498,8 +2500,9 @@ function Soccer(charKey, char2Key, np) {
       var d2 = live ? axisP2() : { x: 0, z: 0, len: 0 };
       var sp2 = 12.4 * c2.speed * (P2.sprint() ? 1.3 : 1);
       mv(p2, d2, d2.len ? sp2 : 0, dt);
-      var shoot2 = live && P2.act(), big2 = live && P2.spec();
-      if (S.owner === p2) {
+      var canKick2 = live && S.owner === p2;
+      var shoot2 = canKick2 && P2.act(), big2 = canKick2 && P2.spec();
+      if (canKick2) {
         if (shoot2) doKick(p2, 1, false);
         else if (big2) doKick(p2, 1, true);
       }
@@ -3102,8 +3105,10 @@ function Basket(charKey, char2Key, np) {
 
     var d1 = live && !p1.dunkT ? axisP1() : { x: 0, z: 0, len: 0 };
     var sp1 = 12.6 * c1.speed * (P1.sprint() ? 1.3 : 1);
-    // read the buttons first so a press is never thrown away
-    var shoot1 = live && P1.act(), big1 = live && P1.spec();
+    // Read a button only when the kid can use it. A tap made just before the
+    // ball arrives stays in the press buffer, and shoots the moment it does.
+    var canShoot1 = live && S.owner === p1 && !p1.dunkT;
+    var shoot1 = canShoot1 && P1.act(), big1 = canShoot1 && P1.spec();
     if (!dunkStep(p1, dt)) mv(p1, d1, d1.len ? sp1 : 0, dt);
     else mv(p1, { x: 0, z: 0, len: 0 }, 0, dt);
     if (S.owner === p1 && !p1.dunkT) {
@@ -3114,7 +3119,8 @@ function Basket(charKey, char2Key, np) {
     if (p2) {
       var d2 = live && !p2.dunkT ? axisP2() : { x: 0, z: 0, len: 0 };
       var sp2 = 12.6 * c2.speed * (P2.sprint() ? 1.3 : 1);
-      var shoot2 = live && P2.act(), big2 = live && P2.spec();
+      var canShoot2 = live && S.owner === p2 && !p2.dunkT;
+      var shoot2 = canShoot2 && P2.act(), big2 = canShoot2 && P2.spec();
       if (!dunkStep(p2, dt)) mv(p2, d2, d2.len ? sp2 : 0, dt);
       else mv(p2, { x: 0, z: 0, len: 0 }, 0, dt);
       if (S.owner === p2 && !p2.dunkT) {
@@ -3171,6 +3177,7 @@ function Basket(charKey, char2Key, np) {
 
   return {
     scene: scene, camera: camera, update: update,
+    raw: { state: S, p1: p1, bots: bots, bp: bp, bv: bv },   // for the browser checks
     dbg: function () {
       var rz = rimZ(p1.attack);
       return {

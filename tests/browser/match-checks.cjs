@@ -319,6 +319,85 @@ const CHECKS = {
     assert.deepEqual(q.errors, [], 'no page error');
     await q.context.close();
   },
+
+  // D4: a SHOOT tap made just before the kid gets the ball is not thrown away.
+  async shootbuffer(launch) {
+    const browser = await launch();
+    // Both sports: the bots are far away and the ball is loose, away from blue.
+    // Soccer gives dbg as an object. Basketball gives it as a function and the
+    // same pieces under raw.
+    const parts = (sport) => (sport === 'soccer'
+      ? 'window.__g.dbg'
+      : 'window.__g.raw');
+    for (const sport of ['soccer', 'basket']) {
+      const P = parts(sport);
+      const setup = (page) => page.evaluate((P) => {
+        const d = eval(P);
+        d.bots.forEach((b) => { b.p.set(24, 0, -30); b.noGrab = 99; });
+        d.state.owner = null;
+        d.bp.set(0, 0.3, -10); d.bv.set(0, 0, 0);
+        d.p1.p.set(0, 0, 8);
+      }, P);
+      const giveBall = (page) => page.evaluate((P) => {
+        const d = eval(P);
+        d.state.loose = 0;
+        d.bp.set(d.p1.p.x, 0.3, d.p1.p.z); d.bv.set(0, 0, 0);
+      }, P);
+      // Soccer: the ball flies. Basketball: a shot is in the air.
+      const shot = (page) => page.evaluate(({ P, sport }) => {
+        const d = eval(P);
+        return sport === 'soccer' ? (!d.state.owner && Math.hypot(d.bv.x, d.bv.z) > 5) : d.state.shotBy === d.p1;
+      }, { P, sport });
+      const owner = (page) => page.evaluate((P) => eval(P).state.owner === eval(P).p1, P);
+      const wait = async (page) => { await page.waitForFunction(({ P, sport }) => {
+        const d = eval(P);
+        return sport === 'soccer' ? (!d.state.owner && Math.hypot(d.bv.x, d.bv.z) > 5) : d.state.shotBy === d.p1;
+      }, { P, sport }, { timeout: 1500 }).catch(() => {}); };
+
+      const live = async (page) => {
+        await startMatch(page, sport);
+        await page.waitForFunction((sport) => window.__g && (sport === 'soccer' ? window.__g.dbg.state.phase === 'live' : window.__g.dbg().phase === 'live'), sport, { timeout: 20000 });
+      };
+
+      // A tap, then the ball comes to blue a moment later: the shot happens.
+      {
+        const { context, page, errors } = await open(browser, { touch: false });
+        await live(page);
+        await setup(page);
+        await page.keyboard.press('Space');
+        await sleep(50);
+        await giveBall(page);
+        await wait(page);
+        assert.equal(await shot(page), true, sport + ': a tap just before the pickup still shoots');
+        assert.deepEqual(errors, [], sport + ': no page error');
+        await context.close();
+      }
+      // Control: no tap, so blue keeps the ball.
+      {
+        const { context, page, errors } = await open(browser, { touch: false });
+        await live(page);
+        await setup(page);
+        await giveBall(page);
+        await sleep(700);
+        assert.equal(await owner(page), true, sport + ': with no tap blue keeps the ball');
+        assert.deepEqual(errors, [], sport + ': no page error');
+        await context.close();
+      }
+      // Bad control: an old tap, long before the pickup, is gone.
+      {
+        const { context, page, errors } = await open(browser, { touch: false });
+        await live(page);
+        await setup(page);
+        await page.keyboard.press('Space');
+        await sleep(1500);
+        await giveBall(page);
+        await sleep(700);
+        assert.equal(await owner(page), true, sport + ': an old tap does not shoot');
+        assert.deepEqual(errors, [], sport + ': no page error');
+        await context.close();
+      }
+    }
+  },
 };
 
 async function main() {
