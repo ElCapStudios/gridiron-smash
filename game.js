@@ -740,7 +740,7 @@ function initTouch() {
   });
 }
 
-// button words change with the game so a 5 year old knows what they do
+// button words change with the game so a young child knows what they do
 var TOUCH_LABELS = {
   football: { p1: ['SPIN', 'THROW'], p2: ['TACKLE', ''] },
   wrestle: { p1: ['PUNCH', 'SLAM'], p2: ['PUNCH', 'SLAM'] },
@@ -2315,7 +2315,7 @@ function Soccer(charKey, char2Key, np) {
   }
 
   // work out who is holding the ball. Human players get a much bigger reach so
-  // the ball comes to them. A 5 year old must not have to line up perfectly.
+  // the ball comes to them. A young child must not have to line up perfectly.
   function possession(dt) {
     if (S.loose > 0) S.loose = Math.max(0, S.loose - dt);
     everyone().forEach(function (pl) { if (pl.noGrab > 0) pl.noGrab = Math.max(0, pl.noGrab - dt); });
@@ -2943,7 +2943,7 @@ function Basket(charKey, char2Key, np) {
     ball.rotation.z -= bv.x * dt * 2.6;
   }
 
-  // Who has the ball. The human reach is big on purpose: a 5 year old must not
+  // Who has the ball. The human reach is big on purpose: a young child must not
   // have to line the player up perfectly.
   function possession(dt) {
     if (S.loose > 0) S.loose = Math.max(0, S.loose - dt);
