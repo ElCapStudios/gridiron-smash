@@ -233,6 +233,30 @@ const CHECKS = {
       await context.close();
     }
   },
+
+  // D2: in 2-player football, the tackler looks like the character player 2 picked.
+  async p2pick(launch) {
+    const browser = await launch();
+    // The body group of a character is scaled by its size: HOOPER is 1.14, the others 1.
+    const bodyScale = (page) => page.evaluate(() => window.__g.dbg.p2.o.children[0].scale.x);
+    {
+      const { context, page, errors } = await open(browser, { touch: false });
+      await startMatch(page, 'football', { players: 2, picks: ['football', 'hooper'] });
+      await matchLive(page);
+      assert.equal(await bodyScale(page), 1.14, 'player 2 is the HOOPER they picked');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
+    // Control: a pick that is not tall gives the normal size.
+    {
+      const { context, page, errors } = await open(browser, { touch: false });
+      await startMatch(page, 'football', { players: 2, picks: ['hooper', 'soccer'] });
+      await matchLive(page);
+      assert.equal(await bodyScale(page), 1, 'player 2 is the SOCCER PLAYER they picked');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
+  },
 };
 
 async function main() {

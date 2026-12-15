@@ -1082,7 +1082,8 @@ function Football(charKey, char2Key, np) {
   var defs = [];
   var NDEF = 5;
   for (var i = 0; i < NDEF; i++) {
-    var dc = CHARS[CHAR_LIST[i % CHAR_LIST.length]];
+    // the tackler player 2 steers looks like the character they picked
+    var dc = CHARS[(np === 2 && i === 0) ? char2Key : CHAR_LIST[i % CHAR_LIST.length]];
     var h = makeHuman(dc, DEF_COLOR);
     h.scale.setScalar(PSCALE);
     scene.add(h);
@@ -1529,7 +1530,7 @@ function Football(charKey, char2Key, np) {
 
   return {
     scene: scene, camera: camera, update: update,
-    dbg: { td: touchdown, kick: startKick, state: S, me: mePos },
+    dbg: { td: touchdown, kick: startKick, state: S, me: mePos, p2: np === 2 ? defs[0] : null },
     dispose: function () {
       $('kick').classList.remove('on');
       setTip('');
