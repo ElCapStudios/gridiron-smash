@@ -427,6 +427,94 @@ const CHECKS = {
     assert.deepEqual(two.errors, [], 'no page error');
     await two.context.close();
   },
+
+  // D7: the title has a SOUND button that is saved, and a FULL SCREEN button.
+  async soundfs(launch) {
+    const browser = await launch();
+    // A fake audio engine that counts the sounds the game makes, and a fake
+    // full screen call that counts the requests.
+    const STUBS = `
+      window.__sounds = 0; window.__fs = 0;
+      const param = () => ({ setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, value: 0 });
+      window.AudioContext = class {
+        constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 8000; this.destination = {}; }
+        resume() {}
+        createOscillator() { window.__sounds++; return { type: '', frequency: param(), connect() {}, start() {}, stop() {} }; }
+        createGain() { return { gain: param(), connect() {} }; }
+        createBuffer() { return { getChannelData() { return new Float32Array(10); } }; }
+        createBufferSource() { window.__sounds++; return { buffer: null, connect() {}, start() {} }; }
+        createBiquadFilter() { return { type: '', frequency: param(), Q: { value: 0 }, connect() {} }; }
+      };
+      Element.prototype.requestFullscreen = function () { window.__fs++; return Promise.resolve(); };
+    `;
+    const label = (page, id) => page.locator('#' + id).textContent();
+    const sounds = (page) => page.evaluate(() => window.__sounds);
+
+    // Control: with the sound on, a match makes sounds.
+    {
+      const { context, page, errors } = await open(browser, { init: STUBS });
+      await waitForTitle(page);
+      assert.equal(await page.locator('#b-sound').count(), 1, 'the title has a SOUND button');
+      assert.equal(await label(page, 'b-sound'), 'SOUND ON', 'the sound starts on');
+      await startMatch(page, 'football');
+      await sleep(500);
+      assert.ok(await sounds(page) > 0, 'a match makes sounds with the sound on');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
+    // SOUND OFF is quiet, and it is still off after the page loads again.
+    {
+      const { context, page, errors } = await open(browser, { init: STUBS });
+      await waitForTitle(page);
+      await page.locator('#b-sound').click();
+      assert.equal(await label(page, 'b-sound'), 'SOUND OFF', 'the button says SOUND OFF');
+      assert.equal(await page.evaluate(() => localStorage.getItem('gs_mute')), '1', 'the choice is saved');
+      await startMatch(page, 'football');
+      await sleep(500);
+      assert.equal(await sounds(page), 0, 'a match is quiet with the sound off');
+      await page.reload();
+      await waitForTitle(page);
+      assert.equal(await label(page, 'b-sound'), 'SOUND OFF', 'the choice is kept after a reload');
+      await startMatch(page, 'football');
+      await sleep(500);
+      assert.equal(await sounds(page), 0, 'a match is still quiet after a reload');
+      // Back on again.
+      await page.locator('#pause').click();
+      await page.locator('#b-quit').click();
+      await page.locator('#b-sound').click();
+      assert.equal(await label(page, 'b-sound'), 'SOUND ON', 'the button says SOUND ON again');
+      assert.equal(await page.evaluate(() => localStorage.getItem('gs_mute')), '0', 'the sound-on choice is saved');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
+    // FULL SCREEN asks the page to go full screen.
+    {
+      const { context, page, errors } = await open(browser, { init: STUBS });
+      await waitForTitle(page);
+      assert.equal(await page.locator('#b-full').count(), 1, 'the title has a FULL SCREEN button');
+      await page.locator('#b-full').click();
+      assert.equal(await page.evaluate(() => window.__fs), 1, 'FULL SCREEN asks for full screen');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
+    // Control: a browser with no full screen has no button.
+    {
+      const { context, page, errors } = await open(browser, { init: 'Element.prototype.requestFullscreen = undefined; Element.prototype.webkitRequestFullscreen = undefined;' });
+      await waitForTitle(page);
+      assert.equal(await page.locator('#b-full').isVisible(), false, 'no FULL SCREEN button when the browser cannot do it');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
+    // With storage blocked the buttons still work, for this visit.
+    {
+      const { context, page, errors } = await open(browser, { init: BLOCK_STORAGE + STUBS });
+      await waitForTitle(page);
+      await page.locator('#b-sound').click();
+      assert.equal(await label(page, 'b-sound'), 'SOUND OFF', 'SOUND OFF works with storage blocked');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
+  },
 };
 
 async function main() {

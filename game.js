@@ -16,7 +16,10 @@ function ac() {
   if (actx.state === 'suspended') actx.resume();
   return actx;
 }
+// The SOUND button on the title turns every effect off. The choice is saved.
+var soundOn = readBest('gs_mute') === 0;
 function tone(f0, f1, dur, type, vol) {
+  if (!soundOn) return;
   var a = ac(); if (!a) return;
   var o = a.createOscillator(), g = a.createGain();
   o.type = type || 'square';
@@ -29,6 +32,7 @@ function tone(f0, f1, dur, type, vol) {
   o.start(); o.stop(a.currentTime + dur + 0.02);
 }
 function noiseBurst(dur, vol, f0, f1, q) {
+  if (!soundOn) return;
   var a = ac(); if (!a) return;
   var len = Math.floor(a.sampleRate * dur);
   var buf = a.createBuffer(1, len, a.sampleRate);
@@ -3215,6 +3219,34 @@ function numCacheHas(t) { for (var k in numCache) if (numCache[k] === t) return 
 
 // ---------------------------------------------------------------- wire up UI
 function wire() {
+  // SOUND and FULL SCREEN, on the title
+  function showSound() {
+    $('b-sound').textContent = soundOn ? 'SOUND ON' : 'SOUND OFF';
+    $('b-sound').setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+  }
+  showSound();
+  $('b-sound').onclick = function () {
+    soundOn = !soundOn;
+    writeBest('gs_mute', soundOn ? 0 : 1);
+    showSound();
+    if (soundOn) SFX.catchit();
+  };
+  var fsRoot = document.documentElement;
+  var fsRequest = fsRoot.requestFullscreen || fsRoot.webkitRequestFullscreen;
+  var fsExit = document.exitFullscreen || document.webkitExitFullscreen;
+  function fsActive() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function showFull() { $('b-full').textContent = fsActive() ? 'EXIT FULL SCREEN' : 'FULL SCREEN'; }
+  if (!fsRequest) $('b-full').style.display = 'none';   // this browser cannot do it
+  showFull();
+  $('b-full').onclick = function () {
+    try {
+      var r = fsActive() ? (fsExit && fsExit.call(document)) : fsRequest.call(fsRoot);
+      if (r && r.catch) r.catch(function () { /* refused: stay as we are */ });
+    } catch (e) { /* ignore */ }
+  };
+  document.addEventListener('fullscreenchange', showFull);
+  document.addEventListener('webkitfullscreenchange', showFull);
+
   $('b-play').onclick = function () { ac(); show('s-mode'); };
   $('b-how').onclick = function () { show('s-how'); };
   $('b-how-back').onclick = function () { show('s-title'); };
