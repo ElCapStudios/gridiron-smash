@@ -257,6 +257,68 @@ const CHECKS = {
       await context.close();
     }
   },
+
+  // D3: MENU in a match pauses it, with RESUME and QUIT. A tab switch pauses it too.
+  async pause(launch) {
+    const browser = await launch();
+    const shown = (page, id) => page.evaluate((id) => { const el = document.getElementById(id); return !!el && !el.classList.contains('hidden'); }, id);
+    const clock = (page) => page.evaluate(() => window.__g.dbg.state.clock);
+    const { context, page, errors } = await open(browser, { touch: false });
+    await footballLive(page);
+
+    // MENU pauses: the pause screen shows, the title does not, and the clock holds.
+    await page.locator('#pause').click();
+    assert.equal(await shown(page, 's-pause'), true, 'MENU shows the pause screen');
+    assert.equal(await shown(page, 's-title'), false, 'MENU does not quit to the title');
+    const c1 = await clock(page);
+    await sleep(1000);
+    assert.equal(await clock(page), c1, 'the clock holds while paused');
+    // RESUME goes back to the same match.
+    await page.locator('#b-resume').click();
+    assert.equal(await shown(page, 's-pause'), false, 'RESUME hides the pause screen');
+    await sleep(600);
+    assert.ok(await clock(page) < c1, 'the clock runs after RESUME');
+
+    // Escape pauses and then resumes.
+    await page.keyboard.press('Escape');
+    assert.equal(await shown(page, 's-pause'), true, 'Escape pauses');
+    await page.keyboard.press('Escape');
+    assert.equal(await shown(page, 's-pause'), false, 'Escape again resumes');
+
+    // A tab switch pauses.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get() { return true; } });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get() { return 'hidden'; } });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert.equal(await shown(page, 's-pause'), true, 'a tab switch pauses');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get() { return false; } });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get() { return 'visible'; } });
+    });
+    await page.locator('#b-resume').click();
+
+    // The end of the match is held too. The result screen must wait for RESUME.
+    await page.evaluate(() => { window.__g.dbg.state.clock = 0.05; });
+    await page.waitForFunction(() => window.__g.dbg.state.phase === 'over', null, { timeout: 5000 });
+    await page.locator('#pause').click();
+    await sleep(1600);
+    assert.equal(await shown(page, 's-result'), false, 'the result screen waits while paused');
+    await page.locator('#b-resume').click();
+    await page.waitForFunction(() => !document.getElementById('s-result').classList.contains('hidden'), null, { timeout: 5000 });
+    assert.deepEqual(errors, [], 'no page error');
+    await context.close();
+
+    // QUIT leaves the match for the title.
+    const q = await open(browser, { touch: false });
+    await footballLive(q.page);
+    await q.page.locator('#pause').click();
+    await q.page.locator('#b-quit').click();
+    assert.equal(await shown(q.page, 's-title'), true, 'QUIT shows the title');
+    assert.equal(await shown(q.page, 's-pause'), false, 'QUIT hides the pause screen');
+    assert.deepEqual(q.errors, [], 'no page error');
+    await q.context.close();
+  },
 };
 
 async function main() {

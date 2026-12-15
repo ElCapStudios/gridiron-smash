@@ -763,6 +763,7 @@ function setTouchLabels() {
 var renderer, clock, W = 1, H = 1;
 var current = null;  // active game module
 var turnSideways = false;  // the TURN SIDEWAYS overlay shows, so the match holds
+var paused = false;        // the pause screen shows, so the match holds
 
 function initGL() {
   renderer = new THREE.WebGLRenderer({ antialias: !IS_TOUCH, powerPreference: 'high-performance' });
@@ -790,7 +791,10 @@ function loop() {
   requestAnimationFrame(loop);
   var dt = Math.min(clock.getDelta(), 0.05);
   if (previewOn) updatePreviews(dt);
-  if (current) { if (!turnSideways) current.update(dt); renderer.render(current.scene, current.camera); }
+  if (current) {
+    if (!turnSideways && !paused) { current.update(dt); tickGameTimers(dt); }
+    if (current) renderer.render(current.scene, current.camera);  // a timer can end the match
+  }
   decayEdges(dt);
 }
 
@@ -811,10 +815,28 @@ function bigMsg(text, ms) {
   el._t = setTimeout(function () { el.classList.remove('show'); }, ms || 1300);
 }
 function setTip(t) { $('tip').textContent = t || ''; $('tip').style.display = t ? 'block' : 'none'; }
-// timers owned by the running match, so a disposed game can't write to the HUD later
+// Timers owned by the running match, so a disposed game can't write to the HUD
+// later. They count frames of the match, not the wall clock, so they hold
+// while the match is paused.
 var gameTimers = [];
-function gameTimer(fn, ms) { var id = setTimeout(fn, ms); gameTimers.push(id); return id; }
-function clearGameTimers() { gameTimers.forEach(clearTimeout); gameTimers = []; }
+function gameTimer(fn, ms) { gameTimers.push({ left: ms / 1000, fn: fn, dead: false }); }
+function clearGameTimers() { gameTimers.forEach(function (t) { t.dead = true; }); gameTimers = []; }
+function tickGameTimers(dt) {
+  var due = [];
+  gameTimers = gameTimers.filter(function (t) {
+    t.left -= dt;
+    if (t.left > 0) return true;
+    due.push(t);
+    return false;
+  });
+  due.forEach(function (t) { if (!t.dead) t.fn(); });
+}
+// MENU in a match pauses it. RESUME carries on, QUIT goes to the title.
+function setPaused(on) {
+  paused = !!on;
+  $('s-pause').classList.toggle('hidden', !paused);
+  if (paused) { resetTouch(); clearEdges(); }
+}
 function setKeys(list) {
   $('keys').innerHTML = list.map(function (k) { return '<div class="keycap"><b>' + k[0] + '</b> ' + k[1] + '</div>'; }).join('');
 }
@@ -954,6 +976,7 @@ function pickChar(k) {
 }
 
 function startGame() {
+  setPaused(false);
   show(null);
   clearGameTimers();
   clearEdges();
@@ -969,6 +992,7 @@ function startGame() {
   ac();
 }
 function toMenu() {
+  setPaused(false);
   clearGameTimers();
   if (current && current.dispose) current.dispose();
   current = null;
@@ -980,6 +1004,7 @@ function toMenu() {
   show('s-title');
 }
 function finish(title, body, again) {
+  setPaused(false);
   clearGameTimers();
   if (current && current.dispose) current.dispose();
   current = null;
@@ -3214,8 +3239,12 @@ function wire() {
     show('s-char');
   };
   $('b-menu').onclick = function () { toMenu(); };
-  $('pause').onclick = function () { toMenu(); };
-  window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && current) toMenu(); });
+  $('pause').onclick = function () { if (current) setPaused(true); };
+  $('b-resume').onclick = function () { setPaused(false); };
+  $('b-quit').onclick = function () { toMenu(); };
+  window.addEventListener('keydown', function (e) { if (e.code === 'Escape' && current) setPaused(!paused); });
+  // switching to another tab or app pauses the match
+  document.addEventListener('visibilitychange', function () { if (document.hidden && current) setPaused(true); });
 }
 
 // ---------------------------------------------------------------- boot
