@@ -2298,6 +2298,12 @@ function Soccer(charKey, char2Key, np) {
       ball.position.copy(bp);
       ball.rotation.x -= (o.v.z * dt) * 5;
       ball.rotation.z += (o.v.x * dt) * 5;
+      // A kid who runs the ball into the net scores, the same as a shot. It
+      // must be the goal they attack, and between the posts.
+      if (S.phase === 'live' && o.human && Math.abs(bp.x) < GW) {
+        if (o.team === 1 && bp.z < -HL - 0.5) { release(o, 0.45); goal(true); }
+        else if (o.team === 2 && bp.z > HL + 0.5) { release(o, 0.45); goal(false); }
+      }
       return;
     }
 

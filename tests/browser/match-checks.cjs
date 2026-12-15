@@ -34,14 +34,22 @@ async function waitForTitle(page) {
 }
 
 // PLAY, sport, 1 PLAYER, first character. Returns when the match object exists.
-async function startMatch(page, sport) {
+// opts.players is 1 or 2. opts.picks lists the character keys, one per player.
+async function startMatch(page, sport, opts = {}) {
+  const players = opts.players || 1;
+  const picks = opts.picks || ['football', 'football'];
   await waitForTitle(page);
   await page.locator('#b-play').click();
   await page.locator('#b-' + sport).click();
-  await page.locator('#b-1p').click();
-  if (sport === 'wrestle') await page.locator('#b-pickrival').click();
-  await page.locator('[id="card-c:football"]').click();
-  if (sport === 'wrestle') await page.locator('[id="card-r:rookie"]').click();
+  await page.locator('#b-' + players + 'p').click();
+  if (sport === 'wrestle' && players === 1) await page.locator('#b-pickrival').click();
+  for (let i = 0; i < players; i++) await page.locator('[id="card-c:' + picks[i] + '"]').click();
+  if (sport === 'wrestle' && players === 1) await page.locator('[id="card-r:rookie"]').click();
+}
+
+// Wait until the match clock runs. Football and soccer give dbg as an object.
+async function matchLive(page) {
+  await page.waitForFunction(() => window.__g && window.__g.dbg && window.__g.dbg.state && window.__g.dbg.state.phase === 'live', null, { timeout: 20000 });
 }
 
 async function footballLive(page) {
@@ -159,6 +167,71 @@ const CHECKS = {
     assert.equal(await page.locator('#loading').textContent(), '3D DID NOT START ON THIS DEVICE. ASK A GROWN-UP.', 'a plain message shows');
     assert.deepEqual(errors, [], 'no page error');
     await context.close();
+  },
+
+  // D1: a kid who runs the ball into the net scores, the same as a shot.
+  async soccerrun(launch) {
+    const browser = await launch();
+    // Put a player with the ball near the goal they attack, bots far away.
+    const carry = (page, who, x) => page.evaluate(({ who, x }) => {
+      const d = window.__g.dbg;
+      const pl = who === 'p1' ? d.p1 : d.p2;
+      d.bots.forEach((b) => { b.p.set(24, 0, 30); b.noGrab = 9; });
+      const z = who === 'p1' ? -38 : 38;
+      pl.p.set(x, 0, z);
+      pl.face.a = who === 'p1' ? Math.PI : 0;
+      d.state.owner = pl;
+    }, { who, x });
+    const goals = (page) => page.evaluate(() => ({ g1: window.__g.dbg.state.g1, g2: window.__g.dbg.state.g2, phase: window.__g.dbg.state.phase, owned: !!window.__g.dbg.state.owner }));
+
+    // Blue runs into the far goal with the ball: one goal.
+    {
+      const { context, page, errors } = await open(browser, { touch: false });
+      await startMatch(page, 'soccer');
+      await matchLive(page);
+      await carry(page, 'p1', 0);
+      await page.keyboard.down('ArrowUp');
+      await page.waitForFunction(() => window.__g.dbg.state.g1 > 0, null, { timeout: 4000 }).catch(() => {});
+      await page.keyboard.up('ArrowUp');
+      const s = await goals(page);
+      assert.equal(s.g1, 1, 'running the ball into the net scores');
+      assert.equal(s.phase, 'goal', 'the goal starts the goal pause');
+      assert.equal(s.owned, false, 'the ball is let go');
+      await sleep(300);
+      assert.equal((await goals(page)).g1, 1, 'the goal counts once');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
+    // Bad control: running past the end line outside the posts does not score.
+    {
+      const { context, page, errors } = await open(browser, { touch: false });
+      await startMatch(page, 'soccer');
+      await matchLive(page);
+      await carry(page, 'p1', 12);
+      await page.keyboard.down('ArrowUp');
+      await sleep(1800);
+      await page.keyboard.up('ArrowUp');
+      const s = await goals(page);
+      assert.equal(s.g1, 0, 'no goal outside the posts');
+      assert.equal(s.phase, 'live', 'the match goes on');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
+    // Two players: red runs the other way into the other goal.
+    {
+      const { context, page, errors } = await open(browser, { touch: false });
+      await startMatch(page, 'soccer', { players: 2 });
+      await matchLive(page);
+      await carry(page, 'p2', 0);
+      await page.keyboard.down('KeyK');
+      await page.waitForFunction(() => window.__g.dbg.state.g2 > 0, null, { timeout: 4000 }).catch(() => {});
+      await page.keyboard.up('KeyK');
+      const s = await goals(page);
+      assert.equal(s.g2, 1, 'player 2 scores by running the ball into the net');
+      assert.equal(s.g1, 0, 'blue has no goal');
+      assert.deepEqual(errors, [], 'no page error');
+      await context.close();
+    }
   },
 };
 
