@@ -14,6 +14,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const GAME_URL = pathToFileURL(path.resolve(__dirname, '../../index.html')).href;
 const GL_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const LANDSCAPE = { width: 1024, height: 768 };
+const PORTRAIT = { width: 768, height: 1024 };
 const BLOCK_STORAGE = "Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -104,6 +105,50 @@ const CHECKS = {
     await page.waitForFunction(() => window.__g.dbg.state.kickAnim > 0 || window.__g.dbg.state.phase === 'kickfly', null, { timeout: 5000, polling: 'raf' });
     assert.deepEqual(errors, [], 'no page error');
     await context.close();
+  },
+
+  // L2: the match must hold while the TURN SIDEWAYS overlay shows, and run again after.
+  async portrait(launch) {
+    const browser = await launch();
+    const overlay = (page) => page.evaluate(() => getComputedStyle(document.getElementById('rotate')).display);
+    // Count the match updates that the game loop makes.
+    const countUpdates = (page) => page.evaluate(() => {
+      if (!window.__g.__counted) {
+        const update = window.__g.update;
+        window.__g.update = function (dt) { window.__updates++; return update.call(this, dt); };
+        window.__g.__counted = true;
+      }
+      window.__updates = 0;
+    });
+    const updates = (page) => page.evaluate(() => window.__updates);
+    const clock = (page) => page.evaluate(() => window.__g.dbg.state.clock);
+
+    const { context, page, errors } = await open(browser);
+    await footballLive(page);
+    await page.setViewportSize(PORTRAIT);
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('rotate')).display !== 'none');
+    await countUpdates(page);
+    const c1 = await clock(page);
+    await sleep(1500);
+    assert.equal(await updates(page), 0, 'no match update behind the overlay');
+    assert.equal(await clock(page), c1, 'the clock holds behind the overlay');
+    await page.setViewportSize(LANDSCAPE);
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('rotate')).display === 'none');
+    await countUpdates(page);
+    await sleep(1000);
+    assert.ok(await updates(page) > 0, 'the match runs again in landscape');
+    assert.deepEqual(errors, [], 'no page error');
+    await context.close();
+
+    // Control: a tall window with no touch shows no overlay, so the match keeps running.
+    const desk = await open(browser, { touch: false, viewport: PORTRAIT });
+    await footballLive(desk.page);
+    assert.equal(await overlay(desk.page), 'none', 'no overlay without touch');
+    await countUpdates(desk.page);
+    await sleep(1000);
+    assert.ok(await updates(desk.page) > 0, 'the match runs in a tall window with no touch');
+    assert.deepEqual(desk.errors, [], 'no page error');
+    await desk.context.close();
   },
 };
 

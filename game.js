@@ -762,6 +762,7 @@ function setTouchLabels() {
 // ---------------------------------------------------------------- renderer / loop
 var renderer, clock, W = 1, H = 1;
 var current = null;  // active game module
+var turnSideways = false;  // the TURN SIDEWAYS overlay shows, so the match holds
 
 function initGL() {
   renderer = new THREE.WebGLRenderer({ antialias: !IS_TOUCH, powerPreference: 'high-performance' });
@@ -780,6 +781,7 @@ function initGL() {
 function resize() {
   W = Math.max(1, window.innerWidth); H = Math.max(1, window.innerHeight);
   document.body.classList.toggle('portrait', H > W);
+  turnSideways = IS_TOUCH && H > W;  // same rule as body.touch.portrait #rotate
   renderer.setSize(W, H);
   if (current && current.camera) { current.camera.aspect = W / H; current.camera.updateProjectionMatrix(); }
   if (previewCam) { previewCam.aspect = 1; previewCam.updateProjectionMatrix(); }
@@ -788,7 +790,7 @@ function loop() {
   requestAnimationFrame(loop);
   var dt = Math.min(clock.getDelta(), 0.05);
   if (previewOn) updatePreviews(dt);
-  if (current) { current.update(dt); renderer.render(current.scene, current.camera); }
+  if (current) { if (!turnSideways) current.update(dt); renderer.render(current.scene, current.camera); }
   decayEdges(dt);
 }
 
