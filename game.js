@@ -1164,6 +1164,7 @@ function Football(charKey, char2Key, np) {
   var BAR_Y = 6;                       // crossbar height
   var UPRIGHT_X = 3.7;                 // half gap between uprights
   function startKick() {
+    clearEdges();  // a tap from the touchdown party must not kick at once
     S.phase = 'kick'; S.t = 0;
     S.kickJudged = false; S.kickGood = false; S.kickAnim = 0;
     $('kick').classList.add('on');

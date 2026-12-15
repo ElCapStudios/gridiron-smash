@@ -76,6 +76,35 @@ const CHECKS = {
     assert.deepEqual(errors, [], 'no page error with storage on');
     await context.close();
   },
+
+  // C3: a SPIN tap at the end of the touchdown party must not use up the field goal kick.
+  async kick(launch) {
+    const browser = await launch();
+    const { context, page, errors } = await open(browser);
+    await footballLive(page);
+    // A real tap on SPIN, and in the same task the party clock jumps to its end.
+    // So the tap is still in the 0.24 s press buffer when the kick starts.
+    await page.evaluate(() => {
+      window.addEventListener('pointerdown', (e) => {
+        const S = window.__g.dbg.state;
+        if (e.target.id === 'ta1' && S.phase === 'td') S.t = 2.2;
+      }, true);
+      window.__g.dbg.td();
+    });
+    const box = await page.locator('#ta1').boundingBox();
+    const tap = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await tap();
+    await page.waitForFunction(() => window.__g.dbg.state.phase !== 'td', null, { timeout: 5000, polling: 'raf' });
+    await sleep(800);
+    const s = await page.evaluate(() => ({ phase: window.__g.dbg.state.phase, kickAnim: window.__g.dbg.state.kickAnim }));
+    assert.equal(s.phase, 'kick', 'the party tap does not kick the ball');
+    assert.equal(s.kickAnim, 0, 'the kick still waits for a tap');
+    // A new tap still kicks.
+    await tap();
+    await page.waitForFunction(() => window.__g.dbg.state.kickAnim > 0 || window.__g.dbg.state.phase === 'kickfly', null, { timeout: 5000, polling: 'raf' });
+    assert.deepEqual(errors, [], 'no page error');
+    await context.close();
+  },
 };
 
 async function main() {

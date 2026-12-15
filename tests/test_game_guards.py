@@ -3,6 +3,7 @@
 tests/browser/match-checks.cjs plays the game to prove each fix. These guards
 run offline with the standard unittest command and keep the fixes in place.
 """
+import re
 import unittest
 from pathlib import Path
 
@@ -17,6 +18,11 @@ class GameGuards(unittest.TestCase):
         self.assertTrue(lines)
         bare = [line for line in lines if "try {" not in line]
         self.assertEqual(bare, [], "localStorage used without try/catch")
+
+    def test_the_field_goal_kick_drops_old_presses(self):
+        body = re.search(r"function startKick\(\) \{(.*?)\n  \}", GAME, re.S)
+        self.assertIsNotNone(body)
+        self.assertIn("clearEdges();", body.group(1))
 
 
 if __name__ == "__main__":
