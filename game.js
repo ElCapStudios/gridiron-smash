@@ -906,6 +906,15 @@ function loadBelt() {
   try { return clamp(parseInt(localStorage.getItem('gs_belt') || '0', 10) || 0, 0, RIVAL_LIST.length); }
   catch (e) { return 0; }
 }
+// Best scores. Some browsers block site storage, and then any use of
+// localStorage throws, so a blocked read gives 0 and a blocked write is skipped.
+function readBest(key) {
+  try { return parseInt(localStorage.getItem(key) || '0', 10) || 0; }
+  catch (e) { return 0; }
+}
+function writeBest(key, n) {
+  try { localStorage.setItem(key, String(n)); } catch (e) { }
+}
 function saveBelt(n) {
   beltBest = Math.max(beltBest, n);
   try { localStorage.setItem('gs_belt', String(beltBest)); } catch (e) { }
@@ -1096,7 +1105,7 @@ function Football(charKey, char2Key, np) {
     score: 0,
     tds: 0,
     tackles: 0,
-    best: parseInt(localStorage.getItem('gs_best') || '0', 10),
+    best: readBest('gs_best'),
     startZ: 40,
     carrier: 'me',       // 'me' | 'mate'
     inv: 0,
@@ -1239,7 +1248,7 @@ function Football(charKey, char2Key, np) {
         S.score += 1; SFX.score(); SFX.cheer();
         bigMsg('IT IS GOOD!', 1600);
         confetti.burst(0, BAR_Y + 2, GOAL_Z + 2);
-        if (S.score > S.best) { S.best = S.score; localStorage.setItem('gs_best', String(S.best)); }
+        if (S.score > S.best) { S.best = S.score; writeBest('gs_best', S.best); }
       } else {
         SFX.boo();
         bigMsg(Math.abs(b.position.x) >= UPRIGHT_X ? 'WIDE! NO GOOD!' : 'TOO LOW! NO GOOD!', 1600);
@@ -1271,7 +1280,7 @@ function Football(charKey, char2Key, np) {
     confetti.burst(p.x, 2, p.z);
     bigMsg('TOUCHDOWN!', 2000);
     setTip('');
-    if (S.score > S.best) { S.best = S.score; localStorage.setItem('gs_best', String(S.best)); }
+    if (S.score > S.best) { S.best = S.score; writeBest('gs_best', S.best); }
   }
 
   function tackled(byP2) {
@@ -1486,7 +1495,7 @@ function Football(charKey, char2Key, np) {
   function gameOver() {
     S.phase = 'over';
     SFX.whistle();
-    if (S.score > S.best) { S.best = S.score; localStorage.setItem('gs_best', String(S.best)); }
+    if (S.score > S.best) { S.best = S.score; writeBest('gs_best', S.best); }
     var msg = 'You scored <b>' + S.score + '</b> points and got <b>' + S.tds + '</b> touchdown' + (S.tds === 1 ? '' : 's') + '.';
     if (np === 2) msg += '<br>Player 2 made <b>' + S.tackles + '</b> tackles.';
     msg += '<br><br>Best ever: <b>' + S.best + '</b>';
@@ -2163,7 +2172,7 @@ function Soccer(charKey, char2Key, np) {
   var S = {
     phase: 'ready', t: 0, clock: 90,
     g1: 0, g2: 0, shake: 0,
-    best: parseInt(localStorage.getItem('gs_soccer_best') || '0', 10),
+    best: readBest('gs_soccer_best'),
     owner: null, loose: 0
   };
 
@@ -2204,7 +2213,7 @@ function Soccer(charKey, char2Key, np) {
     S.shake = 0.5;
     confetti.burst(bp.x, 3, bp.z);
     bigMsg('G O A L !', 2000);
-    if (np === 1 && S.g1 > S.best) { S.best = S.g1; localStorage.setItem('gs_soccer_best', String(S.best)); }
+    if (np === 1 && S.g1 > S.best) { S.best = S.g1; writeBest('gs_soccer_best', S.best); }
     hud();
   }
 
@@ -2707,7 +2716,7 @@ function Basket(charKey, char2Key, np) {
   var S = {
     phase: 'ready', t: 0, clock: 90,
     s1: 0, s2: 0, shake: 0,
-    best: parseInt(localStorage.getItem('gs_basket_best') || '0', 10),
+    best: readBest('gs_basket_best'),
     owner: null, loose: 0, stealCd: 0,
     shotBy: null, shotPts: 0, shotTo: -1, dribT: 0
   };
@@ -2750,7 +2759,7 @@ function Basket(charKey, char2Key, np) {
     S.shake = 0.4;
     confetti.burst(bp.x, RIMH, bp.z);
     bigMsg(dunk ? 'SLAM DUNK!' : (pts === 3 ? 'THREE POINTS!' : 'TWO POINTS!'), 1800);
-    if (np === 1 && S.s1 > S.best) { S.best = S.s1; localStorage.setItem('gs_basket_best', String(S.best)); }
+    if (np === 1 && S.s1 > S.best) { S.best = S.s1; writeBest('gs_basket_best', S.best); }
     S.shotBy = null;
     hud();
   }

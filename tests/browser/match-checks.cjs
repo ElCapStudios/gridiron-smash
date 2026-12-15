@@ -1,0 +1,103 @@
+'use strict';
+
+// Browser checks that start real matches in headless Chromium.
+// Playwright is not part of the game. Install it outside this folder and
+// point PLAYWRIGHT_MODULE at it, for example:
+//   PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node tests/browser/match-checks.cjs
+// Give check names to run only some of them, for example: ... match-checks.cjs storage
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+const GAME_URL = pathToFileURL(path.resolve(__dirname, '../../index.html')).href;
+const GL_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const LANDSCAPE = { width: 1024, height: 768 };
+const BLOCK_STORAGE = "Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function open(browser, opts = {}) {
+  const touch = opts.touch !== false;
+  const context = await browser.newContext({ viewport: opts.viewport || LANDSCAPE, hasTouch: touch, isMobile: touch });
+  if (opts.init) await context.addInitScript(opts.init);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e.message || e)));
+  await page.goto(GAME_URL);
+  return { context, page, errors };
+}
+
+async function waitForTitle(page) {
+  await page.waitForFunction(() => document.getElementById('loading').classList.contains('hidden'));
+}
+
+// PLAY, sport, 1 PLAYER, first character. Returns when the match object exists.
+async function startMatch(page, sport) {
+  await waitForTitle(page);
+  await page.locator('#b-play').click();
+  await page.locator('#b-' + sport).click();
+  await page.locator('#b-1p').click();
+  if (sport === 'wrestle') await page.locator('#b-pickrival').click();
+  await page.locator('[id="card-c:football"]').click();
+  if (sport === 'wrestle') await page.locator('[id="card-r:rookie"]').click();
+}
+
+async function footballLive(page) {
+  await startMatch(page, 'football');
+  await page.waitForFunction(() => window.__g && window.__g.dbg && window.__g.dbg.state.phase === 'live', null, { timeout: 20000 });
+}
+
+const CHECKS = {
+  // C2: with site storage blocked, every sport must still start, and a new best must not throw.
+  async storage(launch) {
+    const browser = await launch();
+    for (const sport of ['football', 'soccer', 'basket', 'wrestle']) {
+      const { context, page, errors } = await open(browser, { init: BLOCK_STORAGE });
+      await startMatch(page, sport);
+      await sleep(1500);
+      assert.deepEqual(errors, [], sport + ': no page error with storage blocked');
+      assert.ok(await page.evaluate(() => !!(window.__g && window.__g.scene)), sport + ': match starts with storage blocked');
+      // Wrestling has health bars in place of the scorebar.
+      if (sport !== 'wrestle') assert.match(await page.evaluate(() => document.getElementById('scorebar').textContent), /BEST/, sport + ': scorebar shows BEST with storage blocked');
+      if (sport === 'football') {
+        await page.evaluate(() => window.__g.dbg.td());
+        await sleep(300);
+        assert.deepEqual(errors, [], 'football: a new best score does not throw with storage blocked');
+      }
+      await context.close();
+    }
+    // Control: with storage on, the best score is still read and saved.
+    const { context, page, errors } = await open(browser, { init: "localStorage.setItem('gs_best', '9');" });
+    await footballLive(page);
+    assert.equal(await page.evaluate(() => window.__g.dbg.state.best), 9, 'best score is read');
+    await page.evaluate(() => { window.__g.dbg.td(); window.__g.dbg.td(); });
+    assert.equal(await page.evaluate(() => localStorage.getItem('gs_best')), '12', 'new best score is saved');
+    assert.deepEqual(errors, [], 'no page error with storage on');
+    await context.close();
+  },
+};
+
+async function main() {
+  const names = process.argv.slice(2);
+  const run = names.length ? names : Object.keys(CHECKS);
+  let failed = 0;
+  for (const name of run) {
+    if (!CHECKS[name]) throw new Error('unknown check ' + name);
+    const browsers = [];
+    const launch = async (args = GL_ARGS) => { const b = await chromium.launch({ args }); browsers.push(b); return b; };
+    try {
+      await CHECKS[name](launch);
+      console.log('PASS ' + name);
+    } catch (e) {
+      failed++;
+      console.log('FAIL ' + name + ': ' + (e && e.message ? e.message.split('\n').slice(0, 6).join('\n') : e));
+    } finally {
+      for (const b of browsers) await b.close();
+    }
+  }
+  console.log(failed ? failed + ' failed' : 'all ' + run.length + ' passed');
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

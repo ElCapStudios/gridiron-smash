@@ -35,7 +35,13 @@ python3 -B -m unittest discover -s tests -p 'test_*.py' -v
 git diff --check
 ```
 
-[`tests/test_offline_assets.py`](../tests/test_offline_assets.py) checks script paths, files, and load order. It does not play a match.
+[`tests/test_offline_assets.py`](../tests/test_offline_assets.py) checks script paths, files, and load order. It does not play a match. [`tests/test_game_guards.py`](../tests/test_game_guards.py) keeps known fixes in place.
+
+[`tests/browser/match-checks.cjs`](../tests/browser/match-checks.cjs) starts real matches in headless Chromium. It needs Node and Playwright. Playwright is not part of the game, so install it outside this folder and give its path:
+
+```sh
+PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node tests/browser/match-checks.cjs
+```
 
 If the checks pass, run `python3 -m http.server 8777 --bind 127.0.0.1` in the same folder. Open <http://127.0.0.1:8777/> and play the affected sport. Stop the server with Ctrl+C. Submit the fix in a pull request.
 
