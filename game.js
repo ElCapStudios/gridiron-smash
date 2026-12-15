@@ -755,6 +755,8 @@ function setTouchLabels() {
     $('ta' + n).textContent = w[0];
     $('ts' + n).textContent = w[1];
     $('ts' + n).style.display = w[1] ? 'flex' : 'none';
+    // RUN does nothing in wrestling, so it is hidden there
+    $('tr' + n).style.display = mode === 'wrestle' ? 'none' : '';
   });
   $('touch').classList.toggle('two', nPlayers === 2);
 }

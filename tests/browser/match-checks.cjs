@@ -398,6 +398,35 @@ const CHECKS = {
       }
     }
   },
+
+  // D5: the RUN button does nothing in wrestling, so it is hidden there.
+  async wrestlerun(launch) {
+    const browser = await launch();
+    const display = (page, id) => page.evaluate((id) => getComputedStyle(document.getElementById(id)).display, id);
+    const { context, page, errors } = await open(browser);   // touch on
+    await startMatch(page, 'wrestle');
+    await sleep(500);
+    assert.equal(await display(page, 'tr1'), 'none', 'RUN is hidden in 1 player wrestling');
+    assert.notEqual(await display(page, 'ta1'), 'none', 'PUNCH is still there');
+    assert.notEqual(await display(page, 'ts1'), 'none', 'SLAM is still there');
+    // Control: the next sport shows RUN again.
+    await page.locator('#pause').click();
+    await page.locator('#b-quit').click();
+    await startMatch(page, 'football');
+    await sleep(500);
+    assert.notEqual(await display(page, 'tr1'), 'none', 'RUN shows in football');
+    assert.deepEqual(errors, [], 'no page error');
+    await context.close();
+
+    // Two player wrestling hides both RUN buttons.
+    const two = await open(browser);
+    await startMatch(two.page, 'wrestle', { players: 2 });
+    await sleep(500);
+    assert.equal(await display(two.page, 'tr1'), 'none', 'RUN 1 is hidden in 2 player wrestling');
+    assert.equal(await display(two.page, 'tr2'), 'none', 'RUN 2 is hidden in 2 player wrestling');
+    assert.deepEqual(two.errors, [], 'no page error');
+    await two.context.close();
+  },
 };
 
 async function main() {
