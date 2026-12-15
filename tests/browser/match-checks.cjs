@@ -300,12 +300,13 @@ const CHECKS = {
 
     // The end of the match is held too. The result screen must wait for RESUME.
     await page.evaluate(() => { window.__g.dbg.state.clock = 0.05; });
-    await page.waitForFunction(() => window.__g.dbg.state.phase === 'over', null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__g.dbg.state.phase === 'over', null, { timeout: 20000 });
     await page.locator('#pause').click();
     await sleep(1600);
     assert.equal(await shown(page, 's-result'), false, 'the result screen waits while paused');
     await page.locator('#b-resume').click();
-    await page.waitForFunction(() => !document.getElementById('s-result').classList.contains('hidden'), null, { timeout: 5000 });
+    // Match timers count drawn frames, and a busy test machine draws few of them.
+    await page.waitForFunction(() => !document.getElementById('s-result').classList.contains('hidden'), null, { timeout: 20000 });
     assert.deepEqual(errors, [], 'no page error');
     await context.close();
 
