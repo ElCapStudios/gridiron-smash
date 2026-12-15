@@ -3214,11 +3214,16 @@ function wire() {
 // ---------------------------------------------------------------- boot
 function boot() {
   if (typeof THREE === 'undefined') {
-    document.getElementById('loading').textContent = 'COULD NOT LOAD 3D. Check three.min.js is next to index.html';
+    document.getElementById('loading').textContent = 'COULD NOT LOAD 3D. Check vendor/three.min.js';
     return;
   }
-  initGL();
-  buildPreviews();
+  try { initGL(); buildPreviews(); }
+  catch (e) {
+    // WebGL is off or not supported: say so in place of LOADING... for ever.
+    $('loading').textContent = '3D DID NOT START ON THIS DEVICE. ASK A GROWN-UP.';
+    console.error(e);
+    return;
+  }
   wire();
   initTouch();
   show('s-title');

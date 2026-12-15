@@ -150,6 +150,16 @@ const CHECKS = {
     assert.deepEqual(desk.errors, [], 'no page error');
     await desk.context.close();
   },
+
+  // P7: with WebGL off, the page must say so in place of LOADING... for ever.
+  async nowebgl(launch) {
+    const browser = await launch(['--disable-webgl', '--disable-3d-apis']);
+    const { context, page, errors } = await open(browser);
+    await page.waitForFunction(() => document.getElementById('loading').textContent !== 'LOADING...', null, { timeout: 10000 }).catch(() => {});
+    assert.equal(await page.locator('#loading').textContent(), '3D DID NOT START ON THIS DEVICE. ASK A GROWN-UP.', 'a plain message shows');
+    assert.deepEqual(errors, [], 'no page error');
+    await context.close();
+  },
 };
 
 async function main() {

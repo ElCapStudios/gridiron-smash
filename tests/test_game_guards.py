@@ -24,6 +24,11 @@ class GameGuards(unittest.TestCase):
         self.assertIsNotNone(body)
         self.assertIn("clearEdges();", body.group(1))
 
+    def test_missing_three_message_names_the_real_path(self):
+        lines = [line.strip() for line in GAME.splitlines() if "COULD NOT LOAD 3D" in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("Check vendor/three.min.js", lines[0])
+
 
 if __name__ == "__main__":
     unittest.main()

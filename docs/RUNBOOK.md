@@ -21,10 +21,10 @@ Expect branch `main` and path `/`. The latest build should show `built` for the 
 
 **Stuck on LOADING... or COULD NOT LOAD 3D.** Open **Network** in the browser developer tools. Disable the cache and reload. Expect HTTP 200 for the page and both scripts. For HTTP 404, restore the missing file or fix its path in [`index.html`](../index.html). Check the scripts in this order:
 
-1. `vendor/three.min.js`. Despite the error text, the library belongs in `vendor/`, not beside `index.html`.
+1. `vendor/three.min.js`. The library belongs in `vendor/`, not beside `index.html`.
 2. `game.js`. Keep both paths relative. `/game.js` points outside the game directory on Pages.
 
-**Scripts load but no field appears.** Read the first error in **Console**. For a WebGL error, try a browser with WebGL enabled. For a script error, follow its file and line number. Use the [code map](ARCHITECTURE.md) to find the match code.
+**Scripts load but no field appears, or 3D DID NOT START ON THIS DEVICE.** Read the first error in **Console**. For a WebGL error, try a browser with WebGL enabled. For a script error, follow its file and line number. Use the [code map](ARCHITECTURE.md) to find the match code.
 
 ## Check a fix before publication
 
