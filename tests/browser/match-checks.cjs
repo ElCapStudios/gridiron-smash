@@ -515,6 +515,64 @@ const CHECKS = {
       await context.close();
     }
   },
+
+  // D8: the title offers one big button that plays the last game again.
+  async replay(launch) {
+    const browser = await launch();
+    const replayShown = (page) => page.locator('#b-replay').isVisible();
+    const quit = async (page) => { await page.locator('#pause').click(); await page.locator('#b-quit').click(); };
+    const { context, page, errors } = await open(browser, { touch: false });
+    await waitForTitle(page);
+    assert.equal(await page.locator('#b-replay').count(), 1, 'the title has a replay button');
+    assert.equal(await replayShown(page), false, 'no replay button before any game');
+
+    // 2 player soccer, with a tall character for player 1.
+    await startMatch(page, 'soccer', { players: 2, picks: ['hooper', 'wrestler'] });
+    await matchLive(page);
+    await quit(page);
+    assert.equal(await replayShown(page), true, 'the replay button shows after a game');
+    assert.equal(await page.locator('#b-replay').textContent(), 'PLAY SOCCER AGAIN', 'it names the sport');
+    // One tap starts the same game. No other screen.
+    await page.locator('#b-replay').click();
+    await matchLive(page);
+    const same = await page.evaluate(() => ({ two: !!window.__g.dbg.p2, size: window.__g.dbg.p1.o.children[0].scale.x }));
+    assert.equal(same.two, true, 'it is still a 2 player game');
+    assert.equal(same.size, 1.14, 'player 1 keeps the HOOPER pick');
+    await quit(page);
+
+    // The choice is saved: it is still there after a reload.
+    await page.reload();
+    await waitForTitle(page);
+    assert.equal(await replayShown(page), true, 'the replay button is kept after a reload');
+    assert.equal(await page.locator('#b-replay').textContent(), 'PLAY SOCCER AGAIN', 'it still names soccer');
+
+    // Wrestling remembers the rival too.
+    await page.locator('#b-play').click();
+    await page.locator('#b-wrestle').click();
+    await page.locator('#b-1p').click();
+    await page.locator('#b-pickrival').click();
+    await page.locator('[id="card-c:football"]').click();
+    await page.locator('[id="card-r:tigre"]').click();
+    await page.waitForFunction(() => window.__g && window.__g.dbg && window.__g.dbg().foe === 'EL TIGRE');
+    await quit(page);
+    assert.equal(await page.locator('#b-replay').textContent(), 'PLAY WRESTLING AGAIN', 'it names wrestling');
+    await page.locator('#b-replay').click();
+    await page.waitForFunction(() => window.__g && window.__g.dbg && window.__g.dbg().foe === 'EL TIGRE');
+    assert.deepEqual(errors, [], 'no page error');
+    await context.close();
+
+    // With storage blocked, the button still works in the same visit, and is gone after a reload.
+    const blocked = await open(browser, { touch: false, init: BLOCK_STORAGE });
+    await startMatch(blocked.page, 'football');
+    await matchLive(blocked.page);
+    await quit(blocked.page);
+    assert.equal(await replayShown(blocked.page), true, 'the replay button works with storage blocked');
+    await blocked.page.reload();
+    await waitForTitle(blocked.page);
+    assert.equal(await replayShown(blocked.page), false, 'nothing is saved with storage blocked');
+    assert.deepEqual(blocked.errors, [], 'no page error');
+    await blocked.context.close();
+  },
 };
 
 async function main() {

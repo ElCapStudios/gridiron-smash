@@ -945,6 +945,51 @@ function readBest(key) {
 function writeBest(key, n) {
   try { localStorage.setItem(key, String(n)); } catch (e) { }
 }
+// The last game, for the one-tap replay on the title. It is saved as one whole
+// number with writeBest(), so a blocked store just means no replay button
+// after a reload. Each pick has 8 slots, so a new character or rival later
+// does not change what an old saved number means.
+var SPORT_LIST = ['football', 'wrestle', 'soccer', 'basket'];
+var SPORT_NAME = { football: 'FOOTBALL', wrestle: 'WRESTLING', soccer: 'SOCCER', basket: 'BASKETBALL' };
+function packLast() {
+  var n = SPORT_LIST.indexOf(mode);
+  n = n * 2 + (nPlayers - 1);
+  n = n * 8 + CHAR_LIST.indexOf(pick1);
+  n = n * 8 + CHAR_LIST.indexOf(pick2);
+  n = n * 2 + (wSub === 'pick' ? 1 : 0);
+  n = n * 8 + RIVAL_LIST.indexOf(rivalKey);
+  return n + 1;           // 0 is kept for "no game yet"
+}
+function unpackLast(n) {
+  if (!(n >= 1 && n <= 4 * 2 * 8 * 8 * 2 * 8)) return null;
+  n -= 1;
+  var rival = n % 8; n = (n - rival) / 8;
+  var sub = n % 2; n = (n - sub) / 2;
+  var c2 = n % 8; n = (n - c2) / 8;
+  var c1 = n % 8; n = (n - c1) / 8;
+  var np = n % 2; n = (n - np) / 2;
+  if (n >= SPORT_LIST.length || c1 >= CHAR_LIST.length || c2 >= CHAR_LIST.length || rival >= RIVAL_LIST.length) return null;
+  return { mode: SPORT_LIST[n], np: np + 1, p1: CHAR_LIST[c1], p2: CHAR_LIST[c2], wSub: sub ? 'pick' : 'belt', rival: RIVAL_LIST[rival] };
+}
+var lastGame = unpackLast(readBest('gs_last'));
+function rememberGame() {
+  var n = packLast();
+  writeBest('gs_last', n);
+  lastGame = unpackLast(n);
+  showReplay();
+}
+function showReplay() {
+  $('b-replay').hidden = !lastGame;
+  if (lastGame) $('b-replay').textContent = 'PLAY ' + SPORT_NAME[lastGame.mode] + ' AGAIN';
+}
+function playLast() {
+  if (!lastGame) return;
+  mode = lastGame.mode; nPlayers = lastGame.np;
+  pick1 = lastGame.p1; pick2 = lastGame.p2;
+  wSub = lastGame.wSub; rivalKey = lastGame.rival;
+  beltIdx = 0; pickingFor = 1;
+  startGame();
+}
 function saveBelt(n) {
   beltBest = Math.max(beltBest, n);
   try { localStorage.setItem('gs_belt', String(beltBest)); } catch (e) { }
@@ -983,6 +1028,7 @@ function pickChar(k) {
 
 function startGame() {
   setPaused(false);
+  rememberGame();
   show(null);
   clearGameTimers();
   clearEdges();
@@ -3247,6 +3293,8 @@ function wire() {
   document.addEventListener('fullscreenchange', showFull);
   document.addEventListener('webkitfullscreenchange', showFull);
 
+  showReplay();
+  $('b-replay').onclick = playLast;
   $('b-play').onclick = function () { ac(); show('s-mode'); };
   $('b-how').onclick = function () { show('s-how'); };
   $('b-how-back').onclick = function () { show('s-title'); };
