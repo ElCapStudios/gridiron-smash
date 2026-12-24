@@ -4,7 +4,7 @@
 
 1. Open [Actions](https://github.com/ElCapStudios/gridiron-smash/actions). Find **pages build and deployment** for the `main` commit you expect. Check that the run succeeded.
 2. Open the [live game](https://elcapstudios.github.io/gridiron-smash/). Select **PLAY**, **FOOTBALL**, **1 PLAYER**, then a character.
-3. Hold the up arrow. Look for a 3D field, a change in **YARD**, and a falling **TIME** value. Select **MENU**. The title screen should return.
+3. Hold the up arrow. Look for a 3D field, a change in **YARD**, and a falling **TIME** value. Select **MENU**. The match should pause with **RESUME** and **QUIT**. Select **QUIT**. The title screen should return.
 
 With the GitHub CLI, you can read the source setting and recent Pages builds:
 
@@ -21,10 +21,10 @@ Expect branch `main` and path `/`. The latest build should show `built` for the 
 
 **Stuck on LOADING... or COULD NOT LOAD 3D.** Open **Network** in the browser developer tools. Disable the cache and reload. Expect HTTP 200 for the page and both scripts. For HTTP 404, restore the missing file or fix its path in [`index.html`](../index.html). Check the scripts in this order:
 
-1. `vendor/three.min.js`. Despite the error text, the library belongs in `vendor/`, not beside `index.html`.
+1. `vendor/three.min.js`. The library belongs in `vendor/`, not beside `index.html`.
 2. `game.js`. Keep both paths relative. `/game.js` points outside the game directory on Pages.
 
-**Scripts load but no field appears.** Read the first error in **Console**. For a WebGL error, try a browser with WebGL enabled. For a script error, follow its file and line number. Use the [code map](ARCHITECTURE.md) to find the match code.
+**Scripts load but no field appears, or 3D DID NOT START ON THIS DEVICE.** Read the first error in **Console**. For a WebGL error, try a browser with WebGL enabled. For a script error, follow its file and line number. Use the [code map](ARCHITECTURE.md) to find the match code.
 
 ## Check a fix before publication
 
@@ -35,7 +35,13 @@ python3 -B -m unittest discover -s tests -p 'test_*.py' -v
 git diff --check
 ```
 
-[`tests/test_offline_assets.py`](../tests/test_offline_assets.py) checks script paths, files, and load order. It does not play a match.
+[`tests/test_offline_assets.py`](../tests/test_offline_assets.py) checks script paths, files, and load order. It does not play a match. [`tests/test_game_guards.py`](../tests/test_game_guards.py) keeps known fixes in place.
+
+[`tests/browser/match-checks.cjs`](../tests/browser/match-checks.cjs) starts real matches in headless Chromium. It needs Node and Playwright. Playwright is not part of the game, so install it outside this folder and give its path:
+
+```sh
+PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node tests/browser/match-checks.cjs
+```
 
 If the checks pass, run `python3 -m http.server 8777 --bind 127.0.0.1` in the same folder. Open <http://127.0.0.1:8777/> and play the affected sport. Stop the server with Ctrl+C. Submit the fix in a pull request.
 

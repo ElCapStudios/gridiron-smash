@@ -21,7 +21,7 @@ flowchart TD
 | Menus, buttons, or layout | [`index.html`](../index.html) defines the screens and styles. `wire()` in [`game.js`](../game.js) connects the buttons to the game. |
 | Movement or touch controls | In `game.js`, `axisP1()` and `axisP2()` read movement. `initTouch()` maps touch buttons to the same actions as the keyboard. |
 | Rules, scoring, or computer players | Find the sport in `game.js`: `Football()`, `Wrestle()`, `Soccer()`, or `Basket()`. `startGame()` selects one. |
-| A blank field or a match that stops | `boot()` in `game.js` sets up the 3D view and menus. `loop()` updates the active match and draws its scene. `toMenu()` and `finish()` release the match. |
+| A blank field or a match that stops | `boot()` in `game.js` sets up the 3D view and menus. `loop()` updates the active match and draws its scene. It does not update a paused match, and match timers (`gameTimer()`) count match frames, so they hold too. `toMenu()` and `finish()` release the match. |
 | A missing record | `game.js` uses `localStorage` for best scores and the best belt run. It does not save a match in progress. |
 
 ## Why it works this way

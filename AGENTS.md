@@ -10,6 +10,9 @@ players use local game code.
 - Run `python3 -m unittest discover -s tests -p 'test_*.py' -v` for fast
   offline checks. The tests use only the Python standard library.
 - Run `git diff --check` to check patch whitespace.
+- Run `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node
+  tests/browser/match-checks.cjs` to start real matches in headless
+  Chromium. Keep Playwright outside this folder: the game has no packages.
 - To play the game locally, run `python3 -m http.server 8777 --bind 127.0.0.1`
   from the repository root, then open `http://127.0.0.1:8777/`. Stop the
   server when finished.
